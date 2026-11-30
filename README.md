@@ -1,6 +1,10 @@
 # Pomodoro Lock
 
-Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop for a 3-minute break. For work intervals longer than 30 seconds, it sends a notification 30 seconds before the break. If you unlock early, the timer asks GNOME to lock again. After four short breaks, the next break lasts five times as long. You unlock the screen yourself when the break ends.
+Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 3-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Matrix](#break-reminders-on-your-phone).
+
+**After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
+
+Only completed breaks count toward the extended break. After four completed short breaks, the next break lasts five times as long. If you leave that extended break early, it remains due. If the computer sleeps through the end of a break, the timer sends the reminder when it wakes.
 
 ## Get started on Ubuntu 24.04
 
@@ -12,7 +16,7 @@ git clone https://github.com/armins/pomodoro_lock_ng.git
 cd pomodoro_lock_ng
 ```
 
-The included `config.ini` is ready to use. For one work interval and one break, run `python3 pomodoro_lock.py` in this terminal. Ctrl+C stops it. For recurring intervals and desktop controls, follow the service setup below.
+The included `config.ini` is ready to use. For a single work interval and break, run `python3 pomodoro_lock.py` in this terminal. Ctrl+C stops it. For a timer you can start or resume from a keyboard shortcut, follow the service setup below.
 
 ## Create the systemd user service
 
@@ -44,7 +48,7 @@ For the first installation, enable the service at login and start it now.
 systemctl --user enable --now pomodoro-lock.service
 ```
 
-The service starts at each graphical login and reads the saved timer mode. A paused timer displays **⏸ Paused** and waits for you to resume it. A running timer completes one work interval and one break, then starts the next cycle two seconds later. If you stay away past the end of a break, the indicator shows **⏸ Waiting for unlock** until you return.
+The service starts at each graphical login and reads the saved timer mode. When work time runs out, it saves the paused mode before requesting the screen lock. The indicator shows the countdown during the break and **⏸ Paused** afterwards. You can return to your desktop and choose when to start the next work interval.
 
 If you move the checkout, rerun the unit creation block from the new directory and use the restart command below.
 
@@ -55,7 +59,7 @@ If you move the checkout, rerun the unit creation block from the new directory a
 | Restart the service after editing the timer or `config.ini` | `systemctl --user restart pomodoro-lock.service` |
 | Stop now and turn off autostart | `systemctl --user disable --now pomodoro-lock.service` |
 
-An explicit pause survives service restarts and logins. The timer stores that choice under `~/.local/state/pomodoro-lock/` (or `$XDG_STATE_HOME/pomodoro-lock/`). Restarting a running timer begins a fresh work interval.
+A pause survives service restarts and logins. The timer stores that choice under `~/.local/state/pomodoro-lock/` (or `$XDG_STATE_HOME/pomodoro-lock/`). Restarting the service during work begins a fresh work interval and loads the current code immediately.
 
 Use `systemctl --user is-active pomodoro-lock.service` to check the service and `cat /tmp/pom_status` to see the timer. An active service can display **⏸ Paused**. The shutdown command in the unit updates the status when the service stops. If the service fails to start, its messages are available with `journalctl --user -u pomodoro-lock.service -n 20`.
 
@@ -70,7 +74,7 @@ sleeptime=3
 manual_lock_restart_percent=80
 ```
 
-Locking your screen during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification.
+Locking your screen manually during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification. After a confirmed manual unlock, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
 
 The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At the default 80%, each preset gives you the following cutoff during a normal cycle.
 
@@ -81,6 +85,56 @@ The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At 
 | 90 min / 15 min | 12 min |
 
 Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, a 50-minute extended break in the 50/10 preset has a 40-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
+
+## Break reminders on your phone
+
+When a short or extended break finishes, the timer sends **“Break finished. You can unlock now.”** while the screen can still be locked. To also receive it on your phone, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips both reminders. The timer runs this hook directly, so it works without the optional screen-lock monitor.
+
+For Matrix, create a private room, invite a separate sender account, and have that account join. On your phone, enable push notifications and set the room to **All messages**. Both examples below send directly to your homeserver without Hookshot. From the project directory, prepare the private settings directory, then follow the example for your room.
+
+```sh
+hook_dir="${XDG_CONFIG_HOME:-$HOME/.config}/pomodoro-lock"
+install -d -m 700 "$hook_dir"
+```
+
+### Encrypted Matrix room
+
+Install `matrix-commander` and log in as the sender. When prompted for a default room, enter the reminder room's internal ID from its settings. During verification, initiate emoji verification from a trusted Matrix client and confirm the match. Keep the credentials and encryption store together across timer runs. [matrix-commander setup and verification](https://github.com/8go/matrix-commander#usage)
+
+```sh
+sudo apt install pipx libolm-dev
+pipx install matrix-commander
+(
+    umask 077
+    cd "$hook_dir" || exit 1
+    "$HOME/.local/bin/matrix-commander" --credentials matrix-credentials.json --store matrix-store --login password &&
+        "$HOME/.local/bin/matrix-commander" --credentials matrix-credentials.json --store matrix-store --verify emoji
+)
+install -m 700 examples/matrix-encrypted.sh "$hook_dir/break-finished"
+```
+
+### Unencrypted Matrix room
+
+The Python example sends an ordinary text message over HTTPS. Create the private settings file below, then use an editor to enter your homeserver's client API hostname, the internal room ID and an access token for the sender account. Keep that session signed in. [Matrix send-event API](https://spec.matrix.org/latest/client-server-api/#put_matrixclientv3roomsroomidsendeventtypetxnid)
+
+```sh
+(umask 077 && touch "$hook_dir/matrix.json")
+nano "$hook_dir/matrix.json"
+```
+
+```json
+{
+  "server": "matrix.example.org",
+  "room_id": "!your-room:example.org",
+  "access_token": "your-sender-access-token"
+}
+```
+
+```sh
+install -m 700 examples/matrix-unencrypted.py "$hook_dir/break-finished"
+```
+
+For either example, run `"$hook_dir/break-finished" "Test break reminder"` to send a test message to your phone. The timer picks up the hook on the next completed break. To turn off phone reminders, remove `"$hook_dir/break-finished"`.
 
 ## Desktop controls
 

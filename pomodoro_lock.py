@@ -3,7 +3,6 @@ import configparser
 import fcntl
 import math
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -14,6 +13,13 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 CONFIG_FILE = BASE_DIR / "config.ini"
+BREAK_WARNING_SECONDS = 30
+BREAK_FINISHED_HOOK = (
+    Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    / "pomodoro-lock"
+    / "break-finished"
+)
+BREAK_HOOK_TIMEOUT = 15
 STATE_DIR = (
     Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "pomodoro-lock"
 )
@@ -36,11 +42,38 @@ def set_status(text: str) -> None:
 
 
 def notify(title: str, body: str) -> None:
-    if shutil.which("notify-send"):
+    try:
         subprocess.run(
             ["notify-send", "-u", "critical", "-a", "Pomodoro Lock", title, body],
             check=False,
+            timeout=3,
         )
+    except FileNotFoundError:
+        pass
+    except (OSError, subprocess.TimeoutExpired):
+        log("Desktop notification could not be delivered")
+
+
+def notify_break_finished() -> None:
+    message = "Break finished. You can unlock now."
+    notify("Pomodoro Break Finished", message)
+    try:
+        if not BREAK_FINISHED_HOOK.exists():
+            return
+        subprocess.run(
+            [BREAK_FINISHED_HOOK, message],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=BREAK_HOOK_TIMEOUT,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        log(f"Break-finished hook timed out after {BREAK_HOOK_TIMEOUT} seconds")
+    except subprocess.CalledProcessError as exc:
+        log(f"Break-finished hook exited with status {exc.returncode}")
+    except OSError as exc:
+        log(f"Could not run break-finished hook: {exc.strerror}")
 
 
 def get_counter() -> int:
@@ -104,40 +137,61 @@ def wait_for_unlock(hint: str) -> float:
 
 
 def work_interval(work_seconds: int, restart_after_seconds: float) -> None:
+    remaining = work_seconds
     hint = session_lock_hint()
-    if hint != "no":
-        wait_for_unlock(hint)
+    if hint != "no" and wait_for_unlock(hint) > 0:
+        remaining = max(remaining, BREAK_WARNING_SECONDS)
 
-    deadline = time.monotonic() + work_seconds
+    deadline = time.monotonic() + remaining
     warned = False
     while (remaining := deadline - time.monotonic()) > 0:
         mins, secs = divmod(math.ceil(remaining), 60)
         set_status(f"🍅 {mins:02d}:{secs:02d}")
-        if not warned and remaining <= 30 < work_seconds:
-            notify("Pomodoro Break Soon", "Screen will lock in 30 seconds.")
+        if not warned and remaining <= BREAK_WARNING_SECONDS < work_seconds:
+            notify(
+                "Pomodoro Break Soon",
+                f"Screen will lock in {BREAK_WARNING_SECONDS} seconds.",
+            )
             warned = True
 
         sleep_or_stop(min(1, remaining))
         hint = session_lock_hint()
         if hint != "no":
             remaining = max(0, deadline - time.monotonic())
-            if wait_for_unlock(hint) > restart_after_seconds:
+            locked_for = wait_for_unlock(hint)
+            if locked_for > restart_after_seconds:
                 remaining = work_seconds
                 warned = False
                 notify(
                     "Pomodoro Restarted",
                     "Welcome back. A fresh work interval starts now.",
                 )
+            if locked_for > 0 and remaining < BREAK_WARNING_SECONDS:
+                remaining = BREAK_WARNING_SECONDS
+                warned = False
             deadline = time.monotonic() + remaining
 
 
-def enforce_lock(duration_seconds: int) -> None:
-    end_time = time.monotonic() + duration_seconds
-    while (remaining := end_time - time.monotonic()) > 0:
+def take_break(duration_seconds: int) -> bool:
+    """Lock once and return whether the full break elapsed."""
+    # A service restart during the break must also wait for an explicit resume.
+    PAUSED_FILE.touch()
+    subprocess.run(["loginctl", "lock-session"], check=True)
+    end_time = time.clock_gettime(time.CLOCK_BOOTTIME) + duration_seconds
+    saw_lock = False
+    while True:
+        hint = session_lock_hint()
+        remaining = end_time - time.clock_gettime(time.CLOCK_BOOTTIME)
+        if remaining <= 0:
+            return True
+        # GNOME can still report unlocked just after the lock request.
+        if hint == "yes":
+            saw_lock = True
+        elif saw_lock and hint == "no":
+            return False
         mins, secs = divmod(math.ceil(remaining), 60)
         set_status(f"🔒 {mins:02d}:{secs:02d}")
-        subprocess.run(["loginctl", "lock-session"], check=True)
-        sleep_or_stop(min(2, remaining))
+        sleep_or_stop(min(1, remaining))
 
 
 def run_cycle(
@@ -149,9 +203,13 @@ def run_cycle(
     log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
     work_interval(work_seconds, break_seconds * restart_percent / 100)
     log("extended break started" if extended else "break started")
-    enforce_lock(break_seconds)
+    if not take_break(break_seconds):
+        log("break ended early on unlock")
+        return
     set_counter(0 if extended else counter + 1)
     log("break ended")
+    set_status("🔔 Break finished")
+    notify_break_finished()
 
 
 def duration_seconds(key: str, minutes: str) -> int:
