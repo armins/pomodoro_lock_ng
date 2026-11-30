@@ -12,26 +12,7 @@ git clone https://github.com/armins/pomodoro_lock_ng.git
 cd pomodoro_lock_ng
 ```
 
-The included `config.ini` is ready to use. Work and break durations are in minutes and accept decimals.
-
-```ini
-[pomodoro_lock]
-awaketime=25
-sleeptime=3
-manual_lock_restart_percent=80
-```
-
-Locking your screen during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification.
-
-The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At the default 80%, each preset gives you the following cutoff during a normal cycle.
-
-| Preset (work / break) | Manual lock cutoff |
-| --- | --- |
-| 25 min / 3 min | 2 min 24 sec |
-| 50 min / 10 min | 8 min |
-| 90 min / 15 min | 12 min |
-
-Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, a 50-minute extended break in the 50/10 preset has a 40-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
+The included `config.ini` is ready to use. For one work interval and one break, run `python3 pomodoro_lock.py` in this terminal. Ctrl+C stops it. For recurring intervals and desktop controls, follow the service setup below.
 
 ## Create the systemd user service
 
@@ -74,9 +55,32 @@ If you move the checkout, rerun the unit creation block from the new directory a
 | Restart the service after editing the timer or `config.ini` | `systemctl --user restart pomodoro-lock.service` |
 | Stop now and turn off autostart | `systemctl --user disable --now pomodoro-lock.service` |
 
-An explicit pause survives service restarts and logins. A service restart begins a fresh interval only when the timer was set to run. The service's shutdown command also updates the top bar to **⏸ Paused** when you stop the service.
+An explicit pause survives service restarts and logins. The timer stores that choice under `~/.local/state/pomodoro-lock/` (or `$XDG_STATE_HOME/pomodoro-lock/`). Restarting a running timer begins a fresh work interval.
 
-For a single cycle with the service stopped, run `python3 pomodoro_lock.py` or `uv run pomodoro_lock.py` from the checkout. The standalone timer also honors the saved mode. Use `./toggle_pomodoro.py on` to explicitly resume it or `./toggle_pomodoro.py off` to pause it.
+Use `systemctl --user is-active pomodoro-lock.service` to check the service and `cat /tmp/pom_status` to see the timer. An active service can display **⏸ Paused**. The shutdown command in the unit updates the status when the service stops. If the service fails to start, its messages are available with `journalctl --user -u pomodoro-lock.service -n 20`.
+
+## Configure work, breaks, and manual locks
+
+In `config.ini`, `awaketime` sets the work interval and `sleeptime` sets the short break. Both accept decimal minutes and must amount to at least one second. Settings are read at the start of each cycle.
+
+```ini
+[pomodoro_lock]
+awaketime=25
+sleeptime=3
+manual_lock_restart_percent=80
+```
+
+Locking your screen during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification.
+
+The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At the default 80%, each preset gives you the following cutoff during a normal cycle.
+
+| Preset (work / break) | Manual lock cutoff |
+| --- | --- |
+| 25 min / 3 min | 2 min 24 sec |
+| 50 min / 10 min | 8 min |
+| 90 min / 15 min | 12 min |
+
+Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, a 50-minute extended break in the 50/10 preset has a 40-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
 
 ## Desktop controls
 
@@ -97,7 +101,7 @@ Categories=Utility;
 EOF
 ```
 
-For a pause/resume shortcut, open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Pomodoro Lock**, enter the full path to `toggle_service.sh` as the command (quote it if it contains spaces), and assign **Ctrl+Alt+P**.
+For a pause/resume shortcut, open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Pomodoro Lock**, paste the path printed by `realpath ./toggle_service.sh` as the command (quote it if it contains spaces), and assign **Ctrl+Alt+P**. If you move the checkout, recreate the launcher and update the shortcut path.
 
 For a top-bar countdown, open **Extension Manager** (available with `sudo apt install gnome-shell-extension-manager`) and install **Executor** from its Browse tab. In Executor's preferences, add the following command and set its interval to one second. It shows 🍅 during work, 🔒 during breaks, and ⏸ when paused. [Executor](https://github.com/raujonas/executor)
 
@@ -105,12 +109,38 @@ For a top-bar countdown, open **Extension Manager** (available with `sudo apt in
 cat /tmp/pom_status 2>/dev/null || echo "⏸ Paused"
 ```
 
+The status and break counter use shared paths under `/tmp`. This setup assumes one desktop user running Pomodoro Lock per machine.
+
+## Standalone timer
+
+To use the timer independently of the installed service, first run `systemctl --user stop pomodoro-lock.service`. From the project directory, `python3 pomodoro_lock.py` or `uv run pomodoro_lock.py` runs one cycle in the foreground and honors the saved pause setting.
+
+| Standalone action | Command |
+| --- | --- |
+| Start a fresh cycle in the background | `./toggle_pomodoro.py on` |
+| Pause it | `./toggle_pomodoro.py off` |
+| Pause for 10 minutes, then start a fresh cycle | `./toggle_pomodoro.py sleep 10` |
+
+Keep the sleep command running until the delay expires. To return to service-managed cycles, run `./toggle_pomodoro.py off`, then `./toggle_service.sh resume`.
+
 ## Optional lock and unlock hooks
 
 The timer handles screen locking itself. To run your own scripts on session events, start `./monitor_screen_locks` separately. It uses `run-parts` to run executables in `start_task/` at startup, `lock_task/` on lock, and `unlock_task/` on unlock. Create the hook directories you need. Use names such as `on_lock` and make the scripts executable.
 
+The bundled startup hook resets the extended-break counter each time you launch the monitor. Leave the monitor running while you want hooks to fire. Ctrl+C stops it.
+
+## Remove the desktop setup
+
+```bash
+systemctl --user disable --now pomodoro-lock.service
+rm -f ~/.config/systemd/user/pomodoro-lock.service ~/.local/share/applications/pomodoro-lock.desktop
+systemctl --user daemon-reload
+```
+
+Remove the keyboard shortcut in GNOME Settings and the countdown command in Executor if you added them.
+
 ## Credits and license
 
-Joshua Ferguson created Pomodoro Lock. The screen-lock monitor draws on hashbrown's shell script, and Jacob Vlijm's timer inspired the Python implementation. [Screen-lock monitor](https://superuser.com/questions/662974/logging-lock-screen-events) · [Timer inspiration](https://askubuntu.com/questions/696620/a-timer-that-automatically-locks-the-screen-to-take-a-break-away-from-the-comput)
+Joshua Ferguson created Pomodoro Lock. Armin Schreger maintains this version. The screen-lock monitor draws on hashbrown's shell script, and Jacob Vlijm's timer inspired the Python implementation. [Original project](https://github.com/skewballfox/pomodoro_lock) · [Screen-lock monitor](https://superuser.com/questions/662974/logging-lock-screen-events) · [Timer inspiration](https://askubuntu.com/questions/696620/a-timer-that-automatically-locks-the-screen-to-take-a-break-away-from-the-comput)
 
 Pomodoro Lock is available under the [MIT License](license.md).
