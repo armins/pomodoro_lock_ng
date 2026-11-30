@@ -125,9 +125,11 @@ Keep the sleep command running until the delay expires. To return to service-man
 
 ## Optional lock and unlock hooks
 
-The timer handles screen locking itself. To run your own scripts on session events, start `./monitor_screen_locks` separately. It uses `run-parts` to run executables in `start_task/` at startup, `lock_task/` on lock, and `unlock_task/` on unlock. Create the hook directories you need. Use names such as `on_lock` and make the scripts executable.
+The timer handles screen locking itself. A fresh clone includes the bundled `start_task/` directory. **Create `lock_task/` only if you want to run a custom script when the screen locks.** The monitor skips missing hook directories.
 
-The bundled startup hook resets the extended-break counter each time you launch the monitor. Leave the monitor running while you want hooks to fire. Ctrl+C stops it.
+From the project directory, run `mkdir -p lock_task`, save your script as `lock_task/on_lock`, and run `chmod +x lock_task/on_lock`. For an unlock hook, use `mkdir -p unlock_task` and put an executable named `on_unlock` there. Use filenames without a `.sh` extension so Ubuntu's `run-parts` picks them up.
+
+Run `./monitor_screen_locks` in a separate terminal to activate the hooks. Its bundled startup hook resets the extended-break counter each time the monitor starts. Leave it running to receive lock and unlock events. Ctrl+C stops it.
 
 ## Remove the desktop setup
 
