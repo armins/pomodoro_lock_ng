@@ -105,6 +105,10 @@ For a top-bar countdown, open **Extension Manager** (available with `sudo apt in
 cat /tmp/pom_status 2>/dev/null || echo "⏸ Paused"
 ```
 
+## Optional lock and unlock hooks
+
+The timer handles screen locking itself. To run your own scripts on session events, start `./monitor_screen_locks` separately. It uses `run-parts` to run executables in `start_task/` at startup, `lock_task/` on lock, and `unlock_task/` on unlock. Create the hook directories you need. Use names such as `on_lock` and make the scripts executable.
+
 ## Credits and license
 
 Joshua Ferguson created Pomodoro Lock. The screen-lock monitor draws on hashbrown's shell script, and Jacob Vlijm's timer inspired the Python implementation. [Screen-lock monitor](https://superuser.com/questions/662974/logging-lock-screen-events) · [Timer inspiration](https://askubuntu.com/questions/696620/a-timer-that-automatically-locks-the-screen-to-take-a-break-away-from-the-comput)
