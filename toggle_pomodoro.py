@@ -1,79 +1,45 @@
 #!/usr/bin/env python3
-"""
-toggle_pomodoro
+"""Start, stop, or temporarily suspend a standalone Pomodoro timer."""
 
-Author: Joshua Ferguson
-
-purpose: to toggle the pomodoro script on and off, in case I'm either in class
-doing something time sensitive
-ChangeLog:
-
-August 2018
-21st
-Created initial version, right now just toggles on and off
-
-TODO:
-priority highest to lowest
-
-1)implement another script to set to turn off pomodor automatically at specified
-times(such as class)
-
-2)implement arg parser and try to make behavior more like a traditional command
-line tool
-
-3) implement logging
-
-"""
-import sys
-import os
+import argparse
 import subprocess
+import sys
 import time
-from pomodoro_lock import kill_running_pomodoro
 
-def toggle_on():
-    if (os.path.exists("/tmp/pom_kill_flag")==True):
-        subprocess.call(["rm", "-f", "/tmp/pom_kill_flag"])
-        #I want to implement some way to indepedently lauch below
-    else:
-        print("kill flag didn't exist")
+from pomodoro_lock import BASE_DIR, PAUSED_FILE, set_status, take_timer_lock
 
-    if (os.path.exists("/tmp/pom_running_flag")==False):
-        subprocess.Popen("/home/daedalus/github/pomodoro_lock/pomodoro_lock.py")
-    else:
-        print("pomodoro lock was already running.")
-        print("Killing and restarting")
-        kill_running_pomodoro();
-        subprocess.Popen("/home/daedalus/github/pomodoro_lock/pomodoro_lock.py")
 
-def toggle_off():
-    if (os.path.exists("/tmp/pom_kill_flag")==False):
-        open("/tmp/pom_kill_flag", "x").close()
-    else:
-        print("kill flag already exists")
+def toggle_on() -> None:
+    PAUSED_FILE.unlink(missing_ok=True)
+    subprocess.Popen([sys.executable, BASE_DIR / "pomodoro_lock.py"])
 
-    if (os.path.exists("/tmp/pom_running_flag")==True):
-        kill_running_pomodoro()
-    else:
-        ("Pomodoro lock was already halted")
 
-if (len(sys.argv)>1):
-    if (sys.argv[1].lower()) == "on":
-        toggle_on();
+def toggle_off() -> None:
+    PAUSED_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    PAUSED_FILE.touch()
+    with take_timer_lock():
+        set_status("⏸ Paused")
 
-        sys.exit(0)
 
-    elif (sys.argv[1].lower()) == "off":
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("on", help="start a fresh work interval")
+    commands.add_parser("off", help="pause the timer")
+    sleep = commands.add_parser("sleep", help="pause and then restart the timer")
+    sleep.add_argument("minutes", type=int)
+    args = parser.parse_args([arg.lower() for arg in sys.argv[1:]])
 
-        toggle_off();
+    if args.action == "off":
+        toggle_off()
+        return
+    if args.action == "sleep":
+        if args.minutes < 0:
+            parser.error("minutes must be nonnegative")
+        toggle_off()
+        time.sleep(args.minutes * 60)
+    toggle_on()
 
-        sys.exit(0)
-    elif (sys.argv[1].lower() == "sleep"):
-        toggle_off();
-        try:
-            time.sleep(int(sys.argv[2])*60)
-        except ValueError:
-            sys.exit("SLEEP MUST BE FOLLOWED BY NUMBER");
-        toggle_on();
-    else:
-        print(sys.argv[1].lower())
-        sys.exit("CURRENTLY UNSUPPORTED ARGUMENT")
+
+if __name__ == "__main__":
+    main()

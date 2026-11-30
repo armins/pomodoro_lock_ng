@@ -1,15 +1,5 @@
-#!/bin/bash
-logfile=/tmp/lastauth.log     # log file path
-this_script=`basename -- "$0"`
+#!/usr/bin/env bash
+set -e
 
-log()
-{                       # simple logging format example
-    echo $(date +%Y-%m-%d\ %X) -- $USER -- "$this_script" -- "$@" >> $logfile
-}
-
-counter=0
-log "creating counter for extended break"
-log counter is 0
-touch "/tmp/pom_counter"
-
-echo $counter > /tmp/pom_counter
+printf '0\n' > /tmp/pom_counter
+printf '%(%F %T)T -- %s -- %s -- reset break counter\n' -1 "$USER" "${0##*/}" >> /tmp/lastauth.log

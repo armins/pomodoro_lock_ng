@@ -1,77 +1,44 @@
-#!/bin/bash
-set -o nounset                # good practice, exit if unset variable used
+#!/usr/bin/env bash
+set -eu
+set -o pipefail
 
-lock_task_folder="/home/daedalus/github/pomodoro_lock/lock_task/"
-unlock_task_folder="/home/daedalus/github/pomodoro_lock/unlock_task/"
-start_task_folder="/home/daedalus/github/pomodoro_lock/start_task/"
+script_dir=$(dirname -- "$(realpath -- "$0")")
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/pomodoro-lock"
+mkdir -p -- "$state_dir"
+exec 9>"$state_dir/monitor.lock"
+flock --nonblock 9 || exit 0
 
-seconds_file="/tmp/seconds_file"
-
-pidfile=/tmp/lastaukth.pid     # lock file path
-logfile=/tmp/lastauth.log     # log file path
-
-this_script=$(basename -- "$0")
-
-cleanup()
-{                   # when cleaning up:
-    rm -f $pidfile            # * remove the lock file
-    trap - INT TERM EXIT      # * reset kernel signal catching
-    exit                      # * stop the daemon
+log() {
+    printf '%(%F %T)T -- %s -- %s -- %s\n' -1 "$USER" "${0##*/}" "$*" >> /tmp/lastauth.log
 }
 
-log()
-{                       # simple logging format example
-    echo $(date +%Y-%m-%d\ %X) -- $USER -- "$this_script" -- "$@" >> $logfile
+run_tasks() {
+    if [[ -d "$script_dir/$1" ]]; then
+        run-parts "$script_dir/$1" 9>&-
+    fi
 }
 
-lock_task()#things to be done when session is locked
-{
-    run-parts $lock_task_folder
-}
-
-unlock_task()
-{
-  run-parts $unlock_task_folder
-}
-
-if [ -e "$pidfile" ]; then    # if lock file exists, exit
-    log $0 already running...
-    exit
-fi
-
-
-trap cleanup INT TERM EXIT    # call cleanup() if e.g. killed
-
-log daemon started...
-
-echo $$ > $pidfile            # create lock file with own PID inside
-
-run-parts "$start_task_folder"
-
-
-# usually `dbus-daemon` address can be guessed (`-s` returns 1st PID found)
-export $(grep -z DBUS_SESSION_BUS_ADDRESS /proc/$(pidof -s dbus-daemon)/environ)
-
-expr='type=signal, path=/org/freedesktop/ScreenSaver, interface=org.freedesktop.ScreenSaver' # DBus watch expression here
-
-dbus-monitor --address $DBUS_SESSION_BUS_ADDRESS "$expr" | \
-    while read line; do
-        case "$line" in
-            *"boolean true"*)
-               log session locked
-               SECONDS=0
-               log Starting lock tasks
-               lock_task
-               ;;
-            *"boolean false"*)
-               log Session unlocked
-               duration=$(bc -l <<<"scale=2; $SECONDS/60")
-               log "Time since last unlock is $duration minutes"
-               echo "$SECONDS">"$seconds_file"
-               log starting unlock tasks
-               unlock_task
-               ;;
+log 'daemon started'
+run_tasks start_task
+# Both desktop interfaces use ActiveChanged with a single boolean argument.
+dbus-monitor --session \
+    "type='signal',interface='org.freedesktop.ScreenSaver',member='ActiveChanged'" \
+    "type='signal',interface='org.gnome.ScreenSaver',member='ActiveChanged'" |
+    while read -r field value; do
+        case "$field $value" in
+            'boolean true')
+                [[ ${locked:-} == yes ]] && continue
+                locked=yes
+                SECONDS=0
+                log 'session locked'
+                run_tasks lock_task
+                ;;
+            'boolean false')
+                [[ ${locked:-} == no ]] && continue
+                locked=no
+                log "session unlocked after $SECONDS seconds"
+                printf '%s\n' "$SECONDS" > /tmp/seconds_file
+                run_tasks unlock_task
+                ;;
         esac
     done
-
-cleanup # let's not leave orphaned lock file when the loop ends (e.g. dbus dies)
