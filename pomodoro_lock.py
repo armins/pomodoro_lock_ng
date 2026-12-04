@@ -55,7 +55,7 @@ def notify(title: str, body: str) -> None:
 
 
 def notify_break_finished() -> None:
-    message = "Break finished. You can unlock now."
+    message = "Break finished."
     notify("Pomodoro Break Finished", message)
     try:
         if not BREAK_FINISHED_HOOK.exists():

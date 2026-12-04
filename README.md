@@ -20,7 +20,7 @@ The included `config.ini` is ready to use. For a single work interval and break,
 
 ## Create the systemd user service
 
-Run this block **from the project directory**. It writes the timer's absolute path into your user service so systemd can find it at login.
+Run this block **from the project directory**. It writes the timer's absolute path into your user service so your keyboard shortcut can start it on demand.
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -42,13 +42,15 @@ EOF
 systemctl --user daemon-reload
 ```
 
-For the first installation, enable the service at login and start it now.
+Leave the service disabled at login. After a reboot the timer stays idle, even if a work interval was running before shutdown. If you previously enabled autostart, run `systemctl --user disable --now pomodoro-lock.service` once to stop the current timer and remove it from login startup.
+
+Start a fresh interval when you're ready. You can also use **Ctrl+Alt+P** once you've set up the shortcut.
 
 ```bash
-systemctl --user enable --now pomodoro-lock.service
+./toggle_service.sh resume
 ```
 
-The service starts at each graphical login and reads the saved timer mode. When work time runs out, it saves the paused mode before requesting the screen lock. The indicator shows the countdown during the break and **⏸ Paused** afterwards. You can return to your desktop and choose when to start the next work interval.
+When work time runs out, the timer saves the paused mode before requesting the screen lock. The indicator shows the countdown during the break and **⏸ Paused** afterwards. You can return to your desktop and choose when to start the next work interval.
 
 If you move the checkout, rerun the unit creation block from the new directory and use the restart command below.
 
@@ -56,8 +58,8 @@ If you move the checkout, rerun the unit creation block from the new directory a
 | --- | --- |
 | Pause the timer | `./toggle_service.sh pause` |
 | Resume with a fresh work interval | `./toggle_service.sh resume` |
-| Restart the service after editing the timer or `config.ini` | `systemctl --user restart pomodoro-lock.service` |
-| Stop now and turn off autostart | `systemctl --user disable --now pomodoro-lock.service` |
+| Restart an active service after editing the timer or `config.ini` | `systemctl --user try-restart pomodoro-lock.service` |
+| Stop the service now | `systemctl --user stop pomodoro-lock.service` |
 
 A pause survives service restarts and logins. The timer stores that choice under `~/.local/state/pomodoro-lock/` (or `$XDG_STATE_HOME/pomodoro-lock/`). Restarting the service during work begins a fresh work interval and loads the current code immediately.
 
@@ -88,7 +90,7 @@ Custom durations use the same calculation. When an extended break is due, the cu
 
 ## Break reminders on your phone
 
-When a short or extended break finishes, the timer sends **“Break finished. You can unlock now.”** while the screen can still be locked. To also receive it on your phone, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips both reminders. The timer runs this hook directly, so it works without the optional screen-lock monitor.
+When a short or extended break finishes, the timer sends **“Break finished.”** while the screen can still be locked. To also receive it on your phone, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips both reminders. The timer runs this hook directly, so it works without the optional screen-lock monitor.
 
 For Matrix, create a private room, invite a separate sender account, and have that account join. On your phone, enable push notifications and set the room to **All messages**. Both examples below send directly to your homeserver without Hookshot. From the project directory, prepare the private settings directory, then follow the example for your room.
 

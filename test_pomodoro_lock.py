@@ -274,7 +274,7 @@ class BreakReminderTests(unittest.TestCase):
                     )
                     hook.chmod(0o700)
                     timer.notify_break_finished()
-                message = "Break finished. You can unlock now."
+                message = "Break finished."
                 self.assertEqual(
                     Path(f"{hook}.out").read_text().splitlines(),
                     ["1", message, "1", message],
