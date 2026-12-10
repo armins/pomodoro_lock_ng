@@ -11,9 +11,10 @@ trap 'rm -f -- "$updated"' EXIT
 python3 -B - "$config_file" "$WORK_MIN" "$BREAK_MIN" > "$updated" <<'PY'
 import configparser
 import sys
-from pomodoro_lock import duration_seconds
+from pomodoro_lock import duration_seconds, ensure_config
 
 path, work, rest = sys.argv[1:]
+ensure_config()
 config = configparser.ConfigParser(interpolation=None)
 with open(path, encoding="utf-8") as source:
     config.read_file(source)

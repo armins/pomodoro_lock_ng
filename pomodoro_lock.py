@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from getpass import getuser
@@ -250,9 +251,24 @@ def duration_seconds(key: str, minutes: str) -> int:
     return seconds
 
 
+def ensure_config() -> None:
+    if CONFIG_FILE.exists():
+        return
+    defaults = CONFIG_FILE.with_suffix(".ini.example").read_bytes()
+    with tempfile.NamedTemporaryFile(dir=CONFIG_FILE.parent) as copy:
+        copy.write(defaults)
+        copy.flush()
+        # Publish only the complete file, even if a preset is selected during startup.
+        try:
+            os.link(copy.name, CONFIG_FILE)
+        except FileExistsError:
+            pass
+
+
 def read_settings() -> tuple[int, int, float, bool]:
     config = configparser.ConfigParser(interpolation=None)
     try:
+        ensure_config()
         with CONFIG_FILE.open(encoding="utf-8") as source:
             config.read_file(source)
         work = duration_seconds("awaketime", config.get("pomodoro_lock", "awaketime"))

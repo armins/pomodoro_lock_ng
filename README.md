@@ -16,7 +16,9 @@ git clone https://github.com/armins/pomodoro_lock_ng.git
 cd pomodoro_lock_ng
 ```
 
-The included `config.ini` is ready to use. For a single work interval and break, run `python3 pomodoro_lock.py` in this terminal. Ctrl+C stops it. For a timer you can start or resume from a keyboard shortcut, follow the service setup below.
+Run `python3 pomodoro_lock.py` for one work interval and break. Ctrl+C stops it. The first work interval or preset selection creates `config.ini` from the included `config.ini.example` if needed. To customize the defaults before starting, run `cp -n config.ini.example config.ini` and `vim config.ini`. Git ignores your local settings. For a timer you can start or resume from a keyboard shortcut, follow the service setup below.
+
+If you're upgrading from a version that tracked `config.ini` and have local edits, save a copy outside the checkout before pulling. Restore those settings to `config.ini` after the update.
 
 ## Create the systemd user service
 
