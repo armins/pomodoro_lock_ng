@@ -1,0 +1,7 @@
+{
+  "uuid": "break-display@pomodoro-lock",
+  "name": "Pomodoro Lock Break Display",
+  "description": "Show the scheduled break countdown on the lock screen and optionally pulse the screen before locking.",
+  "shell-version": ["46"],
+  "session-modes": ["user", "unlock-dialog"]
+}

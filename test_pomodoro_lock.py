@@ -121,7 +121,14 @@ timer.main()
 
 class CycleTests(unittest.TestCase):
     def simulate_cycle(
-        self, changes, *, completed=0, percent=80, suspend_at=None, early_unlock=False
+        self,
+        changes,
+        *,
+        completed=0,
+        percent=80,
+        suspend_at=None,
+        early_unlock=False,
+        flash=False,
     ):
         """Run a full cycle against a timeline of loginctl lock hints."""
         now = 0
@@ -164,7 +171,7 @@ class CycleTests(unittest.TestCase):
             patch.object(timer.subprocess, "run", lock),
         ):
             timer.set_counter(completed)
-            timer.run_cycle(60, 10, percent)
+            timer.run_cycle(60, 10, percent, flash)
             self.assertTrue(timer.PAUSED_FILE.is_file())
             expected = 0 if completed >= 4 else completed + 1
             self.assertEqual(
@@ -172,6 +179,15 @@ class CycleTests(unittest.TestCase):
             )
         self.assertEqual(len(lock_requests), 1)
         return notifications, (lock_requests[0], now)
+
+    def test_flash_follows_the_pre_lock_warning_only_when_enabled(self):
+        for enabled in (False, True):
+            with (
+                self.subTest(enabled=enabled),
+                patch.object(timer, "flash_warning") as pulse,
+            ):
+                self.simulate_cycle([], flash=enabled)
+                self.assertEqual(pulse.call_count, int(enabled))
 
     def test_separate_short_locks_resume_even_at_the_cutoff(self):
         notices, breaks = self.simulate_cycle(

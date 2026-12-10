@@ -136,7 +136,28 @@ def wait_for_unlock(hint: str) -> float:
     return time.clock_gettime(time.CLOCK_BOOTTIME) - locked_since
 
 
-def work_interval(work_seconds: int, restart_after_seconds: float) -> None:
+def flash_warning() -> None:
+    try:
+        subprocess.run(
+            [
+                "gdbus",
+                "emit",
+                "--session",
+                "--object-path",
+                "/org/pomodoro/Lock",
+                "--signal",
+                "org.pomodoro.Lock.BreakWarning",
+            ],
+            check=True,
+            timeout=1,
+        )
+    except (OSError, subprocess.SubprocessError):
+        log("Could not send break warning to the GNOME extension")
+
+
+def work_interval(
+    work_seconds: int, restart_after_seconds: float, flash_before_lock: bool = False
+) -> None:
     remaining = work_seconds
     hint = session_lock_hint()
     if hint != "no" and wait_for_unlock(hint) > 0:
@@ -148,6 +169,8 @@ def work_interval(work_seconds: int, restart_after_seconds: float) -> None:
         mins, secs = divmod(math.ceil(remaining), 60)
         set_status(f"🍅 {mins:02d}:{secs:02d}")
         if not warned and remaining <= BREAK_WARNING_SECONDS < work_seconds:
+            if flash_before_lock:
+                flash_warning()
             notify(
                 "Pomodoro Break Soon",
                 f"Screen will lock in {BREAK_WARNING_SECONDS} seconds.",
@@ -195,13 +218,18 @@ def take_break(duration_seconds: int) -> bool:
 
 
 def run_cycle(
-    work_seconds: int, short_break_seconds: int, restart_percent: float
+    work_seconds: int,
+    short_break_seconds: int,
+    restart_percent: float,
+    flash_before_lock: bool = False,
 ) -> None:
     counter = get_counter()
     extended = counter >= 4
     break_seconds = short_break_seconds * 5 if extended else short_break_seconds
     log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
-    work_interval(work_seconds, break_seconds * restart_percent / 100)
+    work_interval(
+        work_seconds, break_seconds * restart_percent / 100, flash_before_lock
+    )
     log("extended break started" if extended else "break started")
     if not take_break(break_seconds):
         log("break ended early on unlock")
@@ -222,13 +250,16 @@ def duration_seconds(key: str, minutes: str) -> int:
     return seconds
 
 
-def read_settings() -> tuple[int, int, float]:
+def read_settings() -> tuple[int, int, float, bool]:
     config = configparser.ConfigParser(interpolation=None)
     try:
         with CONFIG_FILE.open(encoding="utf-8") as source:
             config.read_file(source)
         work = duration_seconds("awaketime", config.get("pomodoro_lock", "awaketime"))
         rest = duration_seconds("sleeptime", config.get("pomodoro_lock", "sleeptime"))
+        flash_before_lock = config.getboolean(
+            "pomodoro_lock", "flash_before_lock", fallback=False
+        )
         restart_percent = config.getfloat(
             "pomodoro_lock", "manual_lock_restart_percent", fallback=80
         )
@@ -236,7 +267,7 @@ def read_settings() -> tuple[int, int, float]:
             raise ValueError("manual_lock_restart_percent must be between 0 and 100.")
     except (configparser.Error, OSError, ValueError) as exc:
         sys.exit(f"Could not load {CONFIG_FILE}: {exc}")
-    return work, rest, restart_percent
+    return work, rest, restart_percent, flash_before_lock
 
 
 def main() -> None:

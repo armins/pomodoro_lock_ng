@@ -74,6 +74,7 @@ In `config.ini`, `awaketime` sets the work interval and `sleeptime` sets the sho
 awaketime=25
 sleeptime=3
 manual_lock_restart_percent=80
+flash_before_lock=false
 ```
 
 Locking your screen manually during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification. After a confirmed manual unlock, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
@@ -87,6 +88,22 @@ The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At 
 | 90 min / 15 min | 12 min |
 
 Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, a 50-minute extended break in the 50/10 preset has a 40-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
+
+### Optional screen flash and lock-screen countdown
+
+On Ubuntu 24.04 with GNOME Shell 46, the included **Pomodoro Lock Break Display** extension shows the remaining scheduled break time beneath the lock-screen clock. Wake the display to see it. The countdown disappears when the break ends and is hidden on the password prompt.
+
+Run these commands from the project directory to install the extension for your user.
+
+```sh
+ext_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/break-display@pomodoro-lock"
+install -d "$ext_dir"
+install -m 644 gnome-extension/extension.js gnome-extension/metadata.json "$ext_dir/"
+```
+
+Log out and back in so GNOME discovers the extension, then run `gnome-extensions enable break-display@pomodoro-lock`.
+
+The countdown works with the flash turned off. To opt in to a single amber pulse across your displays when the 30-second warning appears, set `flash_before_lock=true` in `config.ini` before starting your next work interval. Set it back to `false` to keep just the usual notification.
 
 ## Break reminders on your phone
 
