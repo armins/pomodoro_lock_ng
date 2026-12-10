@@ -1,6 +1,6 @@
 # Pomodoro Lock
 
-Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 3-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Matrix](#break-reminders-on-your-phone).
+Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 3-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Pushover or Matrix](#break-reminders-on-your-phone).
 
 **After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
 
@@ -109,14 +109,38 @@ The countdown works with the flash turned off. To opt in to a single amber pulse
 
 When a short or extended break finishes, the timer sends **“Break finished.”** while the screen can still be locked. To also receive it on your phone, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips both reminders. The timer runs this hook directly, so it works without the optional screen-lock monitor.
 
-For Matrix, create a private room, invite a separate sender account, and have that account join. On your phone, enable push notifications and set the room to **All messages**. Both examples below send directly to your homeserver without Hookshot. From the project directory, prepare the private settings directory, then follow the example for your room.
+From the project directory, prepare the private settings directory. Choose one delivery method below. Installing a hook replaces the current `break-finished` script, so save a copy first if you customized it.
 
 ```sh
 hook_dir="${XDG_CONFIG_HOME:-$HOME/.config}/pomodoro-lock"
 install -d -m 700 "$hook_dir"
 ```
 
-### Encrypted Matrix room
+### Pushover on iPhone
+
+Sign in to Pushover on your iPhone and allow notifications. Register an application named **Pomodoro Lock** to get its API token. Your existing user key identifies the recipient. [Register a Pushover application](https://pushover.net/apps/build) · [Pushover Message API](https://pushover.net/api)
+
+```sh
+(umask 077 && touch "$hook_dir/pushover.conf")
+vim "$hook_dir/pushover.conf"
+```
+
+Save these two lines with your own values in the private file.
+
+```text
+data-urlencode = "user=YOUR_USER_KEY"
+data-urlencode = "token=YOUR_APPLICATION_API_TOKEN"
+```
+
+```sh
+install -m 700 examples/pushover.sh "$hook_dir/break-finished"
+```
+
+### Matrix
+
+Create a private room, invite a separate sender account, and have that account join. On your phone, enable push notifications and set the room to **All messages**. Both Matrix examples send directly to your homeserver without Hookshot.
+
+#### Encrypted Matrix room
 
 Install `matrix-commander` and log in as the sender. When prompted for a default room, enter the reminder room's internal ID from its settings. During verification, initiate emoji verification from a trusted Matrix client and confirm the match. Keep the credentials and encryption store together across timer runs. [matrix-commander setup and verification](https://github.com/8go/matrix-commander#usage)
 
@@ -132,13 +156,13 @@ pipx install matrix-commander
 install -m 700 examples/matrix-encrypted.sh "$hook_dir/break-finished"
 ```
 
-### Unencrypted Matrix room
+#### Unencrypted Matrix room
 
 The Python example sends an ordinary text message over HTTPS. Create the private settings file below, then use an editor to enter your homeserver's client API hostname, the internal room ID and an access token for the sender account. Keep that session signed in. [Matrix send-event API](https://spec.matrix.org/latest/client-server-api/#put_matrixclientv3roomsroomidsendeventtypetxnid)
 
 ```sh
 (umask 077 && touch "$hook_dir/matrix.json")
-nano "$hook_dir/matrix.json"
+vim "$hook_dir/matrix.json"
 ```
 
 ```json
@@ -153,7 +177,7 @@ nano "$hook_dir/matrix.json"
 install -m 700 examples/matrix-unencrypted.py "$hook_dir/break-finished"
 ```
 
-For either example, run `"$hook_dir/break-finished" "Test break reminder"` to send a test message to your phone. The timer picks up the hook on the next completed break. To turn off phone reminders, remove `"$hook_dir/break-finished"`.
+For any of these hooks, run `"$hook_dir/break-finished" "Test break reminder"` to send a test message to your phone. The timer picks up the hook on the next completed break. To turn off phone reminders, remove `"$hook_dir/break-finished"`.
 
 ## Desktop controls
 
