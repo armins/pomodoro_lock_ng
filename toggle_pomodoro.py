@@ -6,10 +6,17 @@ import subprocess
 import sys
 import time
 
-from pomodoro_lock import BASE_DIR, PAUSED_FILE, set_status, take_timer_lock
+from pomodoro_lock import (
+    BASE_DIR,
+    BREAK_REQUEST,
+    PAUSED_FILE,
+    set_status,
+    take_timer_lock,
+)
 
 
 def toggle_on() -> None:
+    BREAK_REQUEST.unlink(missing_ok=True)
     PAUSED_FILE.unlink(missing_ok=True)
     subprocess.Popen([sys.executable, BASE_DIR / "pomodoro_lock.py"])
 
@@ -18,6 +25,7 @@ def toggle_off() -> None:
     PAUSED_FILE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     PAUSED_FILE.touch()
     with take_timer_lock():
+        BREAK_REQUEST.unlink(missing_ok=True)
         set_status("⏸ Paused")
 
 

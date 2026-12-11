@@ -25,6 +25,7 @@ STATE_DIR = (
     Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "pomodoro-lock"
 )
 PAUSED_FILE = STATE_DIR / "paused"
+BREAK_REQUEST = STATE_DIR / "break-now"
 STOP_REQUEST = STATE_DIR / "stop-request"
 COUNTER_FILE = Path("/tmp/pom_counter")
 STATUS_FILE = Path("/tmp/pom_status")
@@ -111,10 +112,24 @@ def take_timer_lock():
         yield
 
 
+class BreakRequested(Exception):
+    """Leave the current countdown or dialog to start the requested break."""
+
+
+def consume_break_request() -> bool:
+    try:
+        BREAK_REQUEST.unlink()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def sleep_or_stop(seconds: float) -> None:
     time.sleep(seconds)
     if STOP_REQUEST.exists():
         raise SystemExit(0)
+    if BREAK_REQUEST.exists():
+        raise BreakRequested
 
 
 def session_lock_hint() -> str:
@@ -128,7 +143,7 @@ def session_lock_hint() -> str:
 
 
 def wait_for_unlock(hint: str) -> float:
-    """Return the seconds from the first confirmed lock until unlock."""
+    """Measure the time from the first confirmed manual lock until unlock."""
     locked_since = None
     set_status("⏸ Waiting for unlock")
     while hint != "no":
@@ -231,21 +246,24 @@ def run_cycle(
     short_break_seconds: int,
     restart_percent: float,
     flash_before_lock: bool = False,
+    *,
+    start_with_break: bool = False,
 ) -> None:
     counter = get_counter()
     extended = counter >= 4
     break_seconds = short_break_seconds * 4 if extended else short_break_seconds
-    minutes, seconds = divmod(break_seconds, 60)
-    break_description = (
-        f"{'Extended break' if extended else 'Break'}: {minutes}:{seconds:02d}."
-    )
-    log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
-    work_interval(
-        work_seconds,
-        break_seconds * restart_percent / 100,
-        break_description,
-        flash_before_lock,
-    )
+    if not start_with_break:
+        minutes, seconds = divmod(break_seconds, 60)
+        break_description = (
+            f"{'Extended break' if extended else 'Break'}: {minutes}:{seconds:02d}."
+        )
+        log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
+        work_interval(
+            work_seconds,
+            break_seconds * restart_percent / 100,
+            break_description,
+            flash_before_lock,
+        )
     log("extended break started" if extended else "break started")
     if not take_break(break_seconds):
         log("break ended early on unlock; completion reminder skipped")
@@ -384,16 +402,20 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with take_timer_lock():
         try:
-            if PAUSED_FILE.exists():
-                wait_while_paused()
-                PAUSED_FILE.unlink(missing_ok=True)
             while True:
-                run_cycle(*read_settings())
-                if not confirm_next_interval() and not wait_while_paused(
-                    after_break=True
-                ):
-                    break
-                PAUSED_FILE.unlink(missing_ok=True)
+                try:
+                    start_with_break = consume_break_request()
+                    if not start_with_break and PAUSED_FILE.exists():
+                        wait_while_paused()
+                        PAUSED_FILE.unlink(missing_ok=True)
+                    run_cycle(*read_settings(), start_with_break=start_with_break)
+                    if not confirm_next_interval() and not wait_while_paused(
+                        after_break=True
+                    ):
+                        break
+                    PAUSED_FILE.unlink(missing_ok=True)
+                except BreakRequested:
+                    continue
         finally:
             set_status("⏸ Paused")
 

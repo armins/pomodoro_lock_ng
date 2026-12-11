@@ -222,6 +222,9 @@ class CycleTests(unittest.TestCase):
         early_unlock=False,
         flash=False,
         bell_at=None,
+        break_now_at=(),
+        paused=False,
+        expected_locks=1,
     ):
         """Run a full cycle against a timeline of loginctl lock hints."""
         now = 0
@@ -239,9 +242,23 @@ class CycleTests(unittest.TestCase):
         def hint():
             return next((value for at, value in reversed(changes) if at <= now), "no")
 
+        def press_break_shortcut():
+            subprocess.check_call(
+                [timer.BASE_DIR / "toggle_service.sh", "break-now"],
+                env=dict(
+                    os.environ,
+                    XDG_STATE_HOME=directory,
+                    XDG_RUNTIME_DIR=directory,
+                    DBUS_SESSION_BUS_ADDRESS=f"unix:path={directory}/bus",
+                    PATH=f"{directory}:{os.environ['PATH']}",
+                ),
+            )
+
         def sleep(seconds):
             nonlocal now
             now += seconds
+            if now in break_now_at:
+                press_break_shortcut()
             self.assertLess(now, 500, "work interval never finished")
 
         def boottime(clock_id):
@@ -253,7 +270,17 @@ class CycleTests(unittest.TestCase):
             patch.object(timer, "COUNTER_FILE", Path(directory) / "counter"),
             patch.object(timer, "STATUS_FILE", Path(directory) / "status"),
             patch.object(timer, "LOG_FILE", Path(directory) / "log"),
-            patch.object(timer, "PAUSED_FILE", Path(directory) / "paused"),
+            patch.object(timer, "STATE_DIR", Path(directory) / "pomodoro-lock"),
+            patch.object(
+                timer, "PAUSED_FILE", Path(directory) / "pomodoro-lock/paused"
+            ),
+            patch.object(
+                timer, "BREAK_REQUEST", Path(directory) / "pomodoro-lock/break-now"
+            ),
+            patch.object(timer, "CONFIG_FILE", Path(directory) / "config.ini"),
+            patch.object(timer, "read_settings", return_value=(60, 10, percent, flash)),
+            patch.object(timer, "confirm_next_interval", return_value=False),
+            patch.object(timer.signal, "signal"),
             patch.object(timer, "play_break_bell", lambda: bells.append(now)),
             patch.object(
                 timer, "run_break_finished_hook", lambda: break_reminders.append(now)
@@ -268,17 +295,57 @@ class CycleTests(unittest.TestCase):
             ),
             patch.object(timer.subprocess, "run", lock),
         ):
+            timer.CONFIG_FILE.write_text("[pomodoro_lock]\nprompt_on_unlock=false\n")
+            timer.STATE_DIR.mkdir()
+            if paused:
+                timer.PAUSED_FILE.touch()
+            if 0 in break_now_at:
+                systemctl = Path(directory) / "systemctl"
+                systemctl.write_text('#!/bin/sh\necho "$@" > "$0.args"\n')
+                systemctl.chmod(0o700)
+                press_break_shortcut()
+                self.assertEqual(
+                    Path(f"{systemctl}.args").read_text().strip(),
+                    "--user start pomodoro-lock.service",
+                )
             timer.set_counter(completed)
-            timer.run_cycle(60, 10, percent, flash)
+            timer.main()
+            self.assertFalse(timer.BREAK_REQUEST.exists())
             self.assertTrue(timer.PAUSED_FILE.is_file())
             expected = 0 if completed >= 4 else completed + 1
             self.assertEqual(
                 timer.get_counter(), completed if early_unlock else expected
             )
-        self.assertEqual(len(lock_requests), 1)
+        self.assertEqual(len(lock_requests), expected_locks)
         self.assertEqual(bells, [] if bell_at is None else [bell_at])
         self.assertEqual(break_reminders, [] if early_unlock else [now])
-        return notifications, (lock_requests[0], now)
+        return notifications, (lock_requests[-1], now)
+
+    def test_shortcut_restarts_the_due_break_at_full_length(self):
+        for completed, end in ((0, 17), (4, 47)):
+            with self.subTest(completed=completed):
+                notices, interval = self.simulate_cycle(
+                    [(6, "yes")],
+                    completed=completed,
+                    break_now_at=(5, 7),
+                    bell_at=end,
+                    expected_locks=2,
+                )
+                self.assertEqual(interval, (7, end))
+                self.assertEqual(notices, [])
+
+    def test_shortcut_starts_a_break_from_stopped_or_paused(self):
+        for press_at in (0, 5):
+            with self.subTest(press_at=press_at):
+                notices, interval = self.simulate_cycle(
+                    [], paused=True, break_now_at=(press_at,)
+                )
+                self.assertEqual(interval, (press_at, press_at + 10))
+                self.assertEqual(notices, [])
+
+    def test_explicit_break_during_a_manual_lock_starts_counting_immediately(self):
+        _, interval = self.simulate_cycle([(2, "yes")], break_now_at=(5,), bell_at=15)
+        self.assertEqual(interval, (5, 15))
 
     def test_flash_follows_the_pre_lock_warning_only_when_enabled(self):
         for enabled in (False, True):

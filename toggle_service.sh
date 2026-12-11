@@ -16,11 +16,21 @@ if [[ $action == toggle ]]; then
 fi
 
 case "$action" in
+    break-now)
+        touch -- "$state_dir/break-now"
+        # A service or standalone worker holds timer.lock for its entire lifetime.
+        if flock -n "$state_dir/timer.lock" true && ! systemctl --user start pomodoro-lock.service; then
+            rm -f -- "$state_dir/break-now"
+            exit 1
+        fi
+        exit 0
+        ;;
     pause) touch -- "$state_dir/paused" ;;
     resume) rm -f -- "$state_dir/paused" ;;
-    *) echo "Usage: $0 [pause|resume]" >&2; exit 2 ;;
+    *) echo "Usage: $0 [pause|resume|break-now]" >&2; exit 2 ;;
 esac
 
+rm -f -- "$state_dir/break-now"
 systemctl --user restart pomodoro-lock.service
 if [[ $action == pause ]]; then
     notify-send -a "Pomodoro Lock" "Pomodoro Paused" "Automatic screen locks are now disabled."

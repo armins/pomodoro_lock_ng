@@ -60,6 +60,7 @@ If you move the checkout, rerun the unit creation block from the new directory a
 | --- | --- |
 | Pause the timer | `./toggle_service.sh pause` |
 | Resume with a fresh work interval | `./toggle_service.sh resume` |
+| Start the break that's due, in any timer state | `./toggle_service.sh break-now` |
 | Restart an active service after editing the timer or `config.ini` | `systemctl --user try-restart pomodoro-lock.service` |
 | Stop the service now | `systemctl --user stop pomodoro-lock.service` |
 
@@ -86,6 +87,7 @@ GNOME reports whether the screen is locked. Pomodoro Lock knows when it requeste
 | What happened before you unlocked? | What happens next? |
 | --- | --- |
 | You locked the screen during a work interval. | The countdown resumes if the lock lasted at most the manual-lock cutoff. A longer lock starts a fresh interval. Neither asks for confirmation. |
+| You chose **Start Pomodoro Break Now**. | The timer locks for the full short or extended break that's due. Completing it counts toward the break cycle. Unlocking offers **Start timer / Stay paused**. |
 | Pomodoro Lock locked the screen for a scheduled break. | It asks **Start timer / Stay paused** once, even if you unlock early. This also works with `prompt_on_unlock=false`. |
 | The timer was already paused and listening when you locked the screen. | With `prompt_on_unlock=true`, it asks whether to start a timer. Choosing **Stay paused** leaves it listening for the next lock and unlock. |
 
@@ -217,6 +219,8 @@ EOF
 ```
 
 For a pause/resume shortcut, open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add **Toggle Pomodoro Lock**, paste the path printed by `realpath ./toggle_service.sh` as the command (quote it if it contains spaces), and assign **Ctrl+Alt+P**. If you move the checkout, recreate the launcher and update the shortcut path.
+
+Add a second custom shortcut named **Start Pomodoro Break Now**. Use the same absolute script path followed by `break-now`, and choose a key combination such as **Ctrl+Alt+B**. Press it while working, paused, or at the start-timer prompt to lock the screen and start the break that's due. If the service is stopped, the shortcut starts it directly in break mode. Pressing it during a break restarts the full countdown. Only a completed break advances the counter.
 
 For a top-bar countdown, open **Extension Manager** (available with `sudo apt install gnome-shell-extension-manager`) and install **Executor** from its Browse tab. In Executor's preferences, add the following command and set its interval to one second. It shows 🍅 during work, 🔒 during breaks, and ⏸ when paused. [Executor](https://github.com/raujonas/executor)
 
