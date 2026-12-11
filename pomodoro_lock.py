@@ -226,7 +226,7 @@ def run_cycle(
 ) -> None:
     counter = get_counter()
     extended = counter >= 4
-    break_seconds = short_break_seconds * 5 if extended else short_break_seconds
+    break_seconds = short_break_seconds * 4 if extended else short_break_seconds
     log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
     work_interval(
         work_seconds, break_seconds * restart_percent / 100, flash_before_lock

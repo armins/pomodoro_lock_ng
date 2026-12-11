@@ -220,11 +220,11 @@ class CycleTests(unittest.TestCase):
 
     def test_threshold_uses_configured_percent_of_the_upcoming_extended_break(self):
         notices, breaks = self.simulate_cycle(
-            [(10, "yes"), (35, "no"), (55, "yes"), (81, "no")], completed=4, percent=50
+            [(10, "yes"), (30, "no"), (55, "yes"), (76, "no")], completed=4, percent=50
         )
-        self.assertIn((81, "Pomodoro Restarted"), notices)
-        self.assertNotIn((35, "Pomodoro Restarted"), notices)
-        self.assertEqual(breaks, (141, 191))
+        self.assertIn((76, "Pomodoro Restarted"), notices)
+        self.assertNotIn((30, "Pomodoro Restarted"), notices)
+        self.assertEqual(breaks, (136, 176))
 
     def test_starting_locked_and_losing_the_session_hint_do_not_trigger_restarts(self):
         notices, breaks = self.simulate_cycle(
@@ -257,7 +257,7 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(notices[-1], (65, "Pomodoro Break Finished"))
 
     def test_full_break_sends_one_reminder_at_its_deadline(self):
-        for completed, deadline in ((3, 70), (4, 110)):
+        for completed, deadline in ((3, 70), (4, 100)):
             with self.subTest(completed=completed):
                 changes = [(61, "yes"), (63, ""), (65, "yes")]
                 if completed == 4:

@@ -4,7 +4,7 @@ Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop
 
 **After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
 
-Only completed breaks count toward the extended break. After four completed short breaks, the next break lasts five times as long. If you leave that extended break early, it remains due. If the computer sleeps through the end of a break, the timer sends the reminder when it wakes.
+After four completed short breaks, the next break lasts four times as long. With the Classic preset, that means four 5-minute breaks followed by one 20-minute break. If you leave the extended break early, it remains due. If the computer sleeps through the end of a break, the timer sends the reminder when it wakes.
 
 ## Get started on Ubuntu 24.04
 
@@ -89,7 +89,7 @@ The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At 
 | 50 min / 10 min | 8 min |
 | 90 min / 15 min | 12 min |
 
-Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, a 50-minute extended break in the 50/10 preset has a 40-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
+Custom durations use the same calculation. When an extended break is due, the cutoff uses that longer break. For example, the Classic preset’s 20-minute extended break has a 16-minute cutoff. Each lock is measured separately, and a manual lock keeps your place in the short/extended break cycle.
 
 ### Optional screen flash and lock-screen countdown
 
