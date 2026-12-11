@@ -157,7 +157,10 @@ def flash_warning() -> None:
 
 
 def work_interval(
-    work_seconds: int, restart_after_seconds: float, flash_before_lock: bool = False
+    work_seconds: int,
+    restart_after_seconds: float,
+    break_description: str,
+    flash_before_lock: bool = False,
 ) -> None:
     remaining = work_seconds
     hint = session_lock_hint()
@@ -174,7 +177,7 @@ def work_interval(
                 flash_warning()
             notify(
                 "Pomodoro Break Soon",
-                f"Screen will lock in {BREAK_WARNING_SECONDS} seconds.",
+                f"Screen will lock in {BREAK_WARNING_SECONDS} seconds. {break_description}",
             )
             warned = True
 
@@ -227,9 +230,16 @@ def run_cycle(
     counter = get_counter()
     extended = counter >= 4
     break_seconds = short_break_seconds * 4 if extended else short_break_seconds
+    minutes, seconds = divmod(break_seconds, 60)
+    break_description = (
+        f"{'Extended break' if extended else 'Break'}: {minutes}:{seconds:02d}."
+    )
     log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
     work_interval(
-        work_seconds, break_seconds * restart_percent / 100, flash_before_lock
+        work_seconds,
+        break_seconds * restart_percent / 100,
+        break_description,
+        flash_before_lock,
     )
     log("extended break started" if extended else "break started")
     if not take_break(break_seconds):
