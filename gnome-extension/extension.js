@@ -11,6 +11,12 @@ export default class BreakDisplay extends Extension {
         this._warning = Gio.DBus.session.signal_subscribe(
             null, 'org.pomodoro.Lock', 'BreakWarning', '/org/pomodoro/Lock',
             null, Gio.DBusSignalFlags.NONE, () => this._flash());
+        this._map = global.window_manager.connect('map', (_manager, actor) => {
+            const window = actor.meta_window;
+            if (window.get_title() === 'Pomodoro Lock — Start timer' &&
+                window.get_wm_class()?.toLowerCase() === 'zenity')
+                window.stick();
+        });
         this._mode = Main.sessionMode.connect('updated', () => this._syncMode());
         this._syncMode();
     }
@@ -100,6 +106,7 @@ export default class BreakDisplay extends Extension {
     }
 
     disable() {
+        global.window_manager.disconnect(this._map);
         Main.sessionMode.disconnect(this._mode);
         Gio.DBus.session.signal_unsubscribe(this._warning);
         this._stopCountdown();

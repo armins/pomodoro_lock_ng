@@ -78,6 +78,7 @@ sleeptime=5
 manual_lock_restart_percent=80
 flash_before_lock=false
 prompt_on_unlock=false
+prompt_on_all_workspaces=false
 ```
 
 GNOME reports whether the screen is locked. Pomodoro Lock knows when it requested a scheduled lock itself, so it can decide what to do on unlock from the timer’s state alone.
@@ -89,6 +90,8 @@ GNOME reports whether the screen is locked. Pomodoro Lock knows when it requeste
 | The timer was already paused and listening when you locked the screen. | With `prompt_on_unlock=true`, it asks whether to start a timer. Choosing **Stay paused** leaves it listening for the next lock and unlock. |
 
 To enable the idle prompt, set `prompt_on_unlock=true` in `config.ini`. If the service is stopped, run `./toggle_service.sh pause` to start it in listening mode. If it is already paused, restart it to reload the setting.
+
+To see the same start-timer dialog on every GNOME workspace, set `prompt_on_all_workspaces=true` in `config.ini` and enable the bundled [Break Display extension](#optional-screen-flash-and-lock-screen-countdown). This applies to both the scheduled-break and idle prompts. Set it to `false` for standard window placement. The timer reads this option when it opens a prompt.
 
 For this behavior after every login, add the absolute path to `toggle_service.sh` followed by `pause` to Ubuntu's **Startup Applications**. That starts the listener paused and waits for a screen lock and unlock before asking. A stopped service cannot observe unlocks.
 

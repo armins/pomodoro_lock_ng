@@ -320,6 +320,9 @@ def confirm_next_interval() -> bool:
         work_seconds = duration_seconds(
             "awaketime", config.get("pomodoro_lock", "awaketime")
         )
+        all_workspaces = config.getboolean(
+            "pomodoro_lock", "prompt_on_all_workspaces", fallback=False
+        )
     except (configparser.Error, ValueError) as exc:
         sys.exit(f"Could not load {CONFIG_FILE}: {exc}")
 
@@ -328,12 +331,14 @@ def confirm_next_interval() -> bool:
     if seconds:
         duration = f"{minutes} min {seconds} sec" if minutes else f"{seconds} sec"
         question = f"Start a work interval of {duration}?"
+    # Break Display recognizes this window title when the prompt should follow you.
+    title = "Pomodoro Lock — Start timer" if all_workspaces else "Pomodoro Lock"
     try:
         with subprocess.Popen(
             [
                 "zenity",
                 "--question",
-                "--title=Pomodoro Lock",
+                f"--title={title}",
                 f"--text={question}",
                 "--ok-label=Start timer",
                 "--cancel-label=Stay paused",

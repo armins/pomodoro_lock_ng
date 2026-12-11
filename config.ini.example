@@ -4,3 +4,4 @@ sleeptime=5
 manual_lock_restart_percent=80
 flash_before_lock=false
 prompt_on_unlock=false
+prompt_on_all_workspaces=false

@@ -51,14 +51,26 @@ class TimerModeTests(unittest.TestCase):
             dialog.chmod(0o700)
             unlocked = root / "unlocked"
             config = root / "config.ini"
-            for answer, work, question in (
-                ("0", "25", "Start a 25-minute work interval?"),
-                ("1", "1.5", "Start a work interval of 1 min 30 sec?"),
-                ("5", "0.5", "Start a work interval of 30 sec?"),
+            for answer, work, placement, title, question in (
+                (
+                    "0",
+                    "25",
+                    "prompt_on_all_workspaces=true",
+                    "Pomodoro Lock — Start timer",
+                    "Start a 25-minute work interval?",
+                ),
+                (
+                    "1",
+                    "1.5",
+                    "prompt_on_all_workspaces=false",
+                    "Pomodoro Lock",
+                    "Start a work interval of 1 min 30 sec?",
+                ),
+                ("5", "0.5", "", "Pomodoro Lock", "Start a work interval of 30 sec?"),
             ):
                 with self.subTest(answer=answer):
                     config.write_text(
-                        f"[pomodoro_lock]\nawaketime={work}\n"
+                        f"[pomodoro_lock]\nawaketime={work}\n{placement}\n"
                     )
                     hints = iter(["yes", "", "no"])
 
@@ -87,6 +99,7 @@ class TimerModeTests(unittest.TestCase):
                         self.assertEqual(timer.STATUS_FILE.read_text(), "⏸ Paused")
                         args = (root / "zenity.args").read_text().splitlines()
                         self.assertIn(f"--text={question}", args)
+                        self.assertIn(f"--title={title}", args)
                         self.assertIn("--default-cancel", args)
                     unlocked.unlink()
 
