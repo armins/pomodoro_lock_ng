@@ -1,6 +1,6 @@
 # Pomodoro Lock
 
-Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 3-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Pushover or Matrix](#break-reminders-on-your-phone).
+Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 5-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Pushover or Matrix](#break-reminders-on-your-phone).
 
 **After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
 
@@ -74,7 +74,7 @@ In `config.ini`, `awaketime` sets the work interval and `sleeptime` sets the sho
 ```ini
 [pomodoro_lock]
 awaketime=25
-sleeptime=3
+sleeptime=5
 manual_lock_restart_percent=80
 flash_before_lock=false
 ```
@@ -85,7 +85,7 @@ The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At 
 
 | Preset (work / break) | Manual lock cutoff |
 | --- | --- |
-| 25 min / 3 min | 2 min 24 sec |
+| 25 min / 5 min | 4 min |
 | 50 min / 10 min | 8 min |
 | 90 min / 15 min | 12 min |
 
@@ -183,7 +183,7 @@ For any of these hooks, run `"$hook_dir/break-finished" "Test break reminder"` t
 
 ## Desktop controls
 
-Run `./menu.sh` to pause or resume, choose a preset (25/3, 50/10, or 90/15), or enter custom durations. From a terminal, `./set_preset.sh 50 10` saves a 50-minute work interval and 10-minute break to `config.ini`. A running timer starts the new preset immediately. A paused timer uses it when you resume.
+Run `./menu.sh` to pause or resume, choose a preset (25/5, 50/10, or 90/15), or enter custom durations. From a terminal, `./set_preset.sh 50 10` saves a 50-minute work interval and 10-minute break to `config.ini`. A running timer starts the new preset immediately. A paused timer uses it when you resume.
 
 To open the menu from GNOME's app search, create a launcher from the project directory, then search for **Pomodoro Lock**.
 

@@ -1,5 +1,5 @@
 [pomodoro_lock]
 awaketime=25
-sleeptime=3
+sleeptime=5
 manual_lock_restart_percent=80
 flash_before_lock=false

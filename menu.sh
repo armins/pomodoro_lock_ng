@@ -9,7 +9,7 @@ CHOICE=$(zenity --list \
   --column="Action" --column="Details" \
   --width=560 --height=400 \
   "Pause / Resume" "Toggle automatic screen locks ($STATUS)" \
-  "Classic (25m / 3m)" "Standard 25 min work, 3 min lock" \
+  "Classic (25m / 5m)" "Standard 25 min work, 5 min lock" \
   "Deep Work (50m / 10m)" "Extended 50 min work, 10 min lock" \
   "Ultradian (90m / 15m)" "Long 90 min focus, 15 min lock" \
   "Custom..." "Enter custom work and break minutes")
@@ -18,8 +18,8 @@ case "$CHOICE" in
   "Pause / Resume")
     "$DIR/toggle_service.sh"
     ;;
-  "Classic (25m / 3m)")
-    "$DIR/set_preset.sh" 25 3
+  "Classic (25m / 5m)")
+    "$DIR/set_preset.sh"
     ;;
   "Deep Work (50m / 10m)")
     "$DIR/set_preset.sh" 50 10

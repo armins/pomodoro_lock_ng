@@ -2,7 +2,7 @@
 set -e
 
 WORK_MIN="${1-25}"
-BREAK_MIN="${2-3}"
+BREAK_MIN="${2-5}"
 cd -- "$(dirname -- "$(realpath -- "$0")")"
 config_file=config.ini
 updated=$(mktemp -- "$config_file.XXXXXX")
