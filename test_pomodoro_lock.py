@@ -11,6 +11,56 @@ import pomodoro_lock as timer
 
 
 class TimerModeTests(unittest.TestCase):
+    def test_post_break_prompt_waits_for_unlock_and_requires_acceptance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dialog = root / "zenity"
+            dialog.write_text(
+                '#!/bin/sh\ntest -f "$UNLOCKED" || exit 99\n'
+                'printf "%s\\n" "$@" > "$0.args"\nexit "$ANSWER"\n'
+            )
+            dialog.chmod(0o700)
+            unlocked = root / "unlocked"
+            config = root / "config.ini"
+            for answer, work, question in (
+                ("0", "25", "Start a 25-minute work interval?"),
+                ("1", "1.5", "Start a work interval of 1 min 30 sec?"),
+                ("5", "0.5", "Start a work interval of 30 sec?"),
+            ):
+                with self.subTest(answer=answer):
+                    config.write_text(
+                        f"[pomodoro_lock]\nawaketime={work}\n"
+                    )
+                    hints = iter(["yes", "", "no"])
+
+                    def session_hint():
+                        hint = next(hints)
+                        if hint == "no":
+                            unlocked.touch()
+                        return hint
+
+                    with (
+                        patch.dict(
+                            os.environ,
+                            PATH=directory,
+                            ANSWER=answer,
+                            UNLOCKED=str(unlocked),
+                        ),
+                        patch.object(timer, "STATUS_FILE", root / "status"),
+                        patch.object(timer, "CONFIG_FILE", config),
+                        patch.object(timer, "STOP_REQUEST", root / "stop"),
+                        patch.object(timer, "session_lock_hint", session_hint),
+                        patch.object(
+                            timer, "sleep_or_stop", lambda _: time.sleep(0.001)
+                        ),
+                    ):
+                        self.assertEqual(timer.confirm_next_interval(), answer == "0")
+                        self.assertEqual(timer.STATUS_FILE.read_text(), "⏸ Paused")
+                        args = (root / "zenity.args").read_text().splitlines()
+                        self.assertIn(f"--text={question}", args)
+                        self.assertIn("--default-cancel", args)
+                    unlocked.unlink()
+
     def test_standalone_takeover_waits_for_previous_worker_to_clean_up(self):
         with tempfile.TemporaryDirectory() as directory:
             env = dict(os.environ, XDG_STATE_HOME=directory)

@@ -282,12 +282,20 @@ def ensure_config() -> None:
             pass
 
 
-def read_settings() -> tuple[int, int, float, bool]:
+def read_config() -> configparser.ConfigParser:
     config = configparser.ConfigParser(interpolation=None)
     try:
         ensure_config()
         with CONFIG_FILE.open(encoding="utf-8") as source:
             config.read_file(source)
+    except (configparser.Error, OSError) as exc:
+        sys.exit(f"Could not load {CONFIG_FILE}: {exc}")
+    return config
+
+
+def read_settings() -> tuple[int, int, float, bool]:
+    config = read_config()
+    try:
         work = duration_seconds("awaketime", config.get("pomodoro_lock", "awaketime"))
         rest = duration_seconds("sleeptime", config.get("pomodoro_lock", "sleeptime"))
         flash_before_lock = config.getboolean(
@@ -303,6 +311,47 @@ def read_settings() -> tuple[int, int, float, bool]:
     return work, rest, restart_percent, flash_before_lock
 
 
+def confirm_next_interval() -> bool:
+    set_status("⏸ Paused")
+    while session_lock_hint() != "no":
+        sleep_or_stop(1)
+    config = read_config()
+    try:
+        work_seconds = duration_seconds(
+            "awaketime", config.get("pomodoro_lock", "awaketime")
+        )
+    except (configparser.Error, ValueError) as exc:
+        sys.exit(f"Could not load {CONFIG_FILE}: {exc}")
+
+    minutes, seconds = divmod(work_seconds, 60)
+    question = f"Start a {minutes}-minute work interval?"
+    if seconds:
+        duration = f"{minutes} min {seconds} sec" if minutes else f"{seconds} sec"
+        question = f"Start a work interval of {duration}?"
+    try:
+        with subprocess.Popen(
+            [
+                "zenity",
+                "--question",
+                "--title=Pomodoro Lock",
+                f"--text={question}",
+                "--ok-label=Start timer",
+                "--cancel-label=Stay paused",
+                "--default-cancel",
+            ]
+        ) as dialog:
+            try:
+                while dialog.poll() is None:
+                    sleep_or_stop(0.25)
+                return dialog.returncode == 0 and not STOP_REQUEST.exists()
+            finally:
+                if dialog.poll() is None:
+                    dialog.kill()
+    except OSError:
+        log("Next-interval prompt unavailable; timer stays paused")
+        return False
+
+
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with take_timer_lock():
@@ -311,7 +360,11 @@ def main() -> None:
                 set_status("⏸ Paused")
                 while True:
                     sleep_or_stop(1)
-            run_cycle(*read_settings())
+            while True:
+                run_cycle(*read_settings())
+                if not confirm_next_interval():
+                    break
+                PAUSED_FILE.unlink(missing_ok=True)
         finally:
             set_status("⏸ Paused")
 
