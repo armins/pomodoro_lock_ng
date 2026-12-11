@@ -1,6 +1,6 @@
 # Pomodoro Lock
 
-Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 5-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. Unlock whenever you're ready. For a reminder on your phone when the break ends, see [Break reminders on your phone](#break-reminders-on-your-phone).
+Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 5-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. If the screen is still locked when the break ends, your desktop bell sounds once. Unlock whenever you're ready. For a reminder on your phone when the break ends, see [Break reminders on your phone](#break-reminders-on-your-phone).
 
 **After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
 
@@ -8,10 +8,10 @@ After four completed short breaks, the next break lasts four times as long. With
 
 ## Get started on Ubuntu 24.04
 
-From a terminal in your GNOME desktop session, clone the project somewhere you want to keep it. The timer uses Ubuntu's Python 3 and `loginctl`. Install `libnotify-bin` for notifications and `zenity` for the optional menu.
+From a terminal in your GNOME desktop session, clone the project somewhere you want to keep it. The timer uses Ubuntu's Python 3 and `loginctl`. Install `libnotify-bin` for notifications, `gnome-session-canberra` for the break bell, and `zenity` for the optional menu.
 
 ```bash
-sudo apt install git libnotify-bin zenity
+sudo apt install git libnotify-bin gnome-session-canberra zenity
 git clone https://github.com/armins/pomodoro_lock_ng.git
 cd pomodoro_lock_ng
 ```

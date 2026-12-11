@@ -55,6 +55,13 @@ def notify(title: str, body: str) -> None:
         log("Desktop notification could not be delivered")
 
 
+def play_break_bell() -> None:
+    try:
+        subprocess.run(["canberra-gtk-play", "--id=bell"], check=True, timeout=3)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log(f"Could not play the break bell: {exc}")
+
+
 def run_break_finished_hook() -> None:
     try:
         if not BREAK_FINISHED_HOOK.exists():
@@ -246,6 +253,8 @@ def run_cycle(
     set_counter(0 if extended else counter + 1)
     log("break ended")
     set_status("🔔 Break finished")
+    if session_lock_hint() == "yes":
+        play_break_bell()
     run_break_finished_hook()
 
 

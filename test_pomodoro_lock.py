@@ -129,10 +129,12 @@ class CycleTests(unittest.TestCase):
         suspend_at=None,
         early_unlock=False,
         flash=False,
+        bell_at=None,
     ):
         """Run a full cycle against a timeline of loginctl lock hints."""
         now = 0
         notifications = []
+        bells = []
         break_reminders = []
         lock_requests = []
 
@@ -160,6 +162,7 @@ class CycleTests(unittest.TestCase):
             patch.object(timer, "STATUS_FILE", Path(directory) / "status"),
             patch.object(timer, "LOG_FILE", Path(directory) / "log"),
             patch.object(timer, "PAUSED_FILE", Path(directory) / "paused"),
+            patch.object(timer, "play_break_bell", lambda: bells.append(now)),
             patch.object(
                 timer, "run_break_finished_hook", lambda: break_reminders.append(now)
             ),
@@ -181,6 +184,7 @@ class CycleTests(unittest.TestCase):
                 timer.get_counter(), completed if early_unlock else expected
             )
         self.assertEqual(len(lock_requests), 1)
+        self.assertEqual(bells, [] if bell_at is None else [bell_at])
         self.assertEqual(break_reminders, [] if early_unlock else [now])
         return notifications, (lock_requests[0], now)
 
@@ -251,17 +255,25 @@ class CycleTests(unittest.TestCase):
                 self.assertEqual(notices, [(30, "Pomodoro Break Soon")])
 
     def test_break_that_elapsed_during_suspend_sends_its_reminder_on_wake(self):
-        notices, interval = self.simulate_cycle([(61, "yes")], suspend_at=65)
+        notices, interval = self.simulate_cycle(
+            [(61, "yes")], suspend_at=65, bell_at=65
+        )
         self.assertEqual(interval, (60, 65))
         self.assertEqual(notices, [(30, "Pomodoro Break Soon")])
 
     def test_full_break_sends_one_reminder_at_its_deadline(self):
-        for completed, deadline in ((3, 70), (4, 100)):
-            with self.subTest(completed=completed):
-                changes = [(61, "yes"), (63, ""), (65, "yes")]
-                if completed == 4:
-                    changes.append((deadline, "no"))
-                notices, interval = self.simulate_cycle(changes, completed=completed)
+        for completed, deadline, lock_hint in (
+            (3, 70, "yes"),
+            (4, 100, "yes"),
+            (4, 100, "no"),
+        ):
+            with self.subTest(completed=completed, lock_hint=lock_hint):
+                changes = [(61, "yes"), (63, ""), (65, "yes"), (deadline, lock_hint)]
+                notices, interval = self.simulate_cycle(
+                    changes,
+                    completed=completed,
+                    bell_at=deadline if lock_hint == "yes" else None,
+                )
                 self.assertEqual(interval, (60, deadline))
                 self.assertEqual(notices, [(30, "Pomodoro Break Soon")])
 
