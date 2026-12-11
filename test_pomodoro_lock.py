@@ -11,6 +11,35 @@ import pomodoro_lock as timer
 
 
 class TimerModeTests(unittest.TestCase):
+    def test_idle_prompt_rearms_only_after_another_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.ini"
+            config.write_text("[pomodoro_lock]\nprompt_on_unlock=true\n")
+            hints = iter(["no", "", "yes", "", "no", "no", "yes", "no"])
+            seen = []
+
+            def hint():
+                seen.append(next(hints))
+                return seen[-1]
+
+            prompts = []
+
+            def answer():
+                prompts.append(len(seen))
+                return len(prompts) == 2
+
+            with (
+                patch.object(timer, "CONFIG_FILE", config),
+                patch.object(timer, "STATUS_FILE", Path(directory) / "status"),
+                patch.object(timer, "session_lock_hint", hint),
+                patch.object(timer, "sleep_or_stop", lambda _: None),
+                patch.object(timer, "confirm_next_interval", answer),
+            ):
+                self.assertTrue(timer.wait_while_paused())
+                self.assertEqual(prompts, [5, 8])
+                config.write_text("[pomodoro_lock]\n")
+                self.assertFalse(timer.wait_while_paused(after_break=True))
+
     def test_post_break_prompt_waits_for_unlock_and_requires_acceptance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

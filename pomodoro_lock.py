@@ -352,17 +352,41 @@ def confirm_next_interval() -> bool:
         return False
 
 
+def wait_while_paused(*, after_break: bool = False) -> bool:
+    set_status("⏸ Paused")
+    try:
+        prompt = read_config().getboolean(
+            "pomodoro_lock", "prompt_on_unlock", fallback=False
+        )
+    except ValueError as exc:
+        sys.exit(f"Invalid prompt_on_unlock in {CONFIG_FILE}: {exc}")
+    if after_break and not prompt:
+        return False
+    saw_lock = False
+    while True:
+        if prompt:
+            hint = session_lock_hint()
+            if hint == "yes":
+                saw_lock = True
+            elif hint == "no" and saw_lock:
+                saw_lock = False
+                if confirm_next_interval():
+                    return True
+        sleep_or_stop(1)
+
+
 def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with take_timer_lock():
         try:
             if PAUSED_FILE.exists():
-                set_status("⏸ Paused")
-                while True:
-                    sleep_or_stop(1)
+                wait_while_paused()
+                PAUSED_FILE.unlink(missing_ok=True)
             while True:
                 run_cycle(*read_settings())
-                if not confirm_next_interval():
+                if not confirm_next_interval() and not wait_while_paused(
+                    after_break=True
+                ):
                     break
                 PAUSED_FILE.unlink(missing_ok=True)
         finally:

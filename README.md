@@ -77,9 +77,22 @@ awaketime=25
 sleeptime=5
 manual_lock_restart_percent=80
 flash_before_lock=false
+prompt_on_unlock=false
 ```
 
-Locking your screen manually during work pauses the countdown. If you unlock at or before the cutoff, the timer resumes the remaining work time. A longer lock starts a full work interval for the selected preset and sends a desktop notification. After a confirmed manual unlock, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
+GNOME reports whether the screen is locked. Pomodoro Lock knows when it requested a scheduled lock itself, so it can decide what to do on unlock from the timer’s state alone.
+
+| What happened before you unlocked? | What happens next? |
+| --- | --- |
+| You locked the screen during a work interval. | The countdown resumes if the lock lasted at most the manual-lock cutoff. A longer lock starts a fresh interval. Neither asks for confirmation. |
+| Pomodoro Lock locked the screen for a scheduled break. | It asks **Start timer / Stay paused** once, even if you unlock early. This also works with `prompt_on_unlock=false`. |
+| The timer was already paused and listening when you locked the screen. | With `prompt_on_unlock=true`, it asks whether to start a timer. Choosing **Stay paused** leaves it listening for the next lock and unlock. |
+
+To enable the idle prompt, set `prompt_on_unlock=true` in `config.ini`. If the service is stopped, run `./toggle_service.sh pause` to start it in listening mode. If it is already paused, restart it to reload the setting.
+
+For this behavior after every login, add the absolute path to `toggle_service.sh` followed by `pause` to Ubuntu's **Startup Applications**. That starts the listener paused and waits for a screen lock and unlock before asking. A stopped service cannot observe unlocks.
+
+A manual lock pauses the work countdown. If a long lock starts a fresh interval, you get a desktop notification. After a confirmed manual unlock, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
 
 The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At the default 80%, each preset gives you the following cutoff during a normal cycle.
 
