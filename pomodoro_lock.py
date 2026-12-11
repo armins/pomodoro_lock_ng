@@ -55,14 +55,12 @@ def notify(title: str, body: str) -> None:
         log("Desktop notification could not be delivered")
 
 
-def notify_break_finished() -> None:
-    message = "Break finished."
-    notify("Pomodoro Break Finished", message)
+def run_break_finished_hook() -> None:
     try:
         if not BREAK_FINISHED_HOOK.exists():
             return
         subprocess.run(
-            [BREAK_FINISHED_HOOK, message],
+            [BREAK_FINISHED_HOOK, "Break finished."],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -243,12 +241,12 @@ def run_cycle(
     )
     log("extended break started" if extended else "break started")
     if not take_break(break_seconds):
-        log("break ended early on unlock")
+        log("break ended early on unlock; completion reminder skipped")
         return
     set_counter(0 if extended else counter + 1)
     log("break ended")
     set_status("🔔 Break finished")
-    notify_break_finished()
+    run_break_finished_hook()
 
 
 def duration_seconds(key: str, minutes: str) -> int:

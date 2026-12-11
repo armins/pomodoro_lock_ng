@@ -133,6 +133,7 @@ class CycleTests(unittest.TestCase):
         """Run a full cycle against a timeline of loginctl lock hints."""
         now = 0
         notifications = []
+        break_reminders = []
         lock_requests = []
 
         def lock(command, *, check):
@@ -159,7 +160,9 @@ class CycleTests(unittest.TestCase):
             patch.object(timer, "STATUS_FILE", Path(directory) / "status"),
             patch.object(timer, "LOG_FILE", Path(directory) / "log"),
             patch.object(timer, "PAUSED_FILE", Path(directory) / "paused"),
-            patch.object(timer, "BREAK_FINISHED_HOOK", Path(directory) / "no-hook"),
+            patch.object(
+                timer, "run_break_finished_hook", lambda: break_reminders.append(now)
+            ),
             patch.object(timer, "STOP_REQUEST", Path(directory) / "stop-request"),
             patch.object(timer, "session_lock_hint", hint),
             patch.object(timer.time, "monotonic", lambda: now),
@@ -178,6 +181,7 @@ class CycleTests(unittest.TestCase):
                 timer.get_counter(), completed if early_unlock else expected
             )
         self.assertEqual(len(lock_requests), 1)
+        self.assertEqual(break_reminders, [] if early_unlock else [now])
         return notifications, (lock_requests[0], now)
 
     def test_flash_follows_the_pre_lock_warning_only_when_enabled(self):
@@ -193,9 +197,7 @@ class CycleTests(unittest.TestCase):
         notices, breaks = self.simulate_cycle(
             [(5, "yes"), (11, "no"), (35, "yes"), (43, "no")]
         )
-        self.assertEqual(
-            notices, [(44, "Pomodoro Break Soon"), (84, "Pomodoro Break Finished")]
-        )
+        self.assertEqual(notices, [(44, "Pomodoro Break Soon")])
         self.assertEqual(breaks, (74, 84))
 
     def test_manual_unlock_at_work_deadline_gives_a_full_warning_before_locking(self):
@@ -213,7 +215,6 @@ class CycleTests(unittest.TestCase):
                 (30, "Pomodoro Break Soon"),
                 (44, "Pomodoro Restarted"),
                 (74, "Pomodoro Break Soon"),
-                (114, "Pomodoro Break Finished"),
             ],
         )
         self.assertEqual(breaks, (104, 114))
@@ -230,9 +231,7 @@ class CycleTests(unittest.TestCase):
         notices, breaks = self.simulate_cycle(
             [(0, "yes"), (100, "no"), (115, ""), (135, "no")]
         )
-        self.assertEqual(
-            notices, [(150, "Pomodoro Break Soon"), (190, "Pomodoro Break Finished")]
-        )
+        self.assertEqual(notices, [(150, "Pomodoro Break Soon")])
         self.assertEqual(breaks, (180, 190))
 
     def test_time_suspended_during_a_manual_lock_counts_toward_the_threshold(self):
@@ -254,7 +253,7 @@ class CycleTests(unittest.TestCase):
     def test_break_that_elapsed_during_suspend_sends_its_reminder_on_wake(self):
         notices, interval = self.simulate_cycle([(61, "yes")], suspend_at=65)
         self.assertEqual(interval, (60, 65))
-        self.assertEqual(notices[-1], (65, "Pomodoro Break Finished"))
+        self.assertEqual(notices, [(30, "Pomodoro Break Soon")])
 
     def test_full_break_sends_one_reminder_at_its_deadline(self):
         for completed, deadline in ((3, 70), (4, 100)):
@@ -264,17 +263,11 @@ class CycleTests(unittest.TestCase):
                     changes.append((deadline, "no"))
                 notices, interval = self.simulate_cycle(changes, completed=completed)
                 self.assertEqual(interval, (60, deadline))
-                self.assertEqual(
-                    notices,
-                    [
-                        (30, "Pomodoro Break Soon"),
-                        (deadline, "Pomodoro Break Finished"),
-                    ],
-                )
+                self.assertEqual(notices, [(30, "Pomodoro Break Soon")])
 
 
 class BreakReminderTests(unittest.TestCase):
-    def test_hook_receives_the_desktop_message_and_failures_do_not_abort(self):
+    def test_only_the_hook_receives_break_completion_even_if_delivery_fails(self):
         with tempfile.TemporaryDirectory(prefix="pomodoro hooks ") as directory:
             hook = Path(directory) / "break-finished"
             log = Path(directory) / "log"
@@ -289,13 +282,13 @@ class BreakReminderTests(unittest.TestCase):
                         f"exit {status}\n"
                     )
                     hook.chmod(0o700)
-                    timer.notify_break_finished()
+                    timer.run_break_finished_hook()
                 message = "Break finished."
                 self.assertEqual(
                     Path(f"{hook}.out").read_text().splitlines(),
                     ["1", message, "1", message],
                 )
-                desktop.assert_called_with("Pomodoro Break Finished", message)
+                desktop.assert_not_called()
                 self.assertIn("exited with status 7", log.read_text())
 
     def test_slow_hook_times_out(self):
@@ -308,7 +301,6 @@ class BreakReminderTests(unittest.TestCase):
                 patch.object(timer, "BREAK_FINISHED_HOOK", hook),
                 patch.object(timer, "BREAK_HOOK_TIMEOUT", 0.1),
                 patch.object(timer, "LOG_FILE", log),
-                patch.object(timer, "notify"),
             ):
-                timer.notify_break_finished()
+                timer.run_break_finished_hook()
             self.assertIn("timed out", log.read_text())

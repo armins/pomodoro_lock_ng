@@ -1,6 +1,6 @@
 # Pomodoro Lock
 
-Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 5-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. When the break finishes, you get a desktop reminder and can unlock whenever you're ready. You can also [send the reminder to your phone via Pushover or Matrix](#break-reminders-on-your-phone).
+Pomodoro Lock gives you 25 minutes of focus time, then locks your Ubuntu desktop once for a 5-minute break. It warns you 30 seconds beforehand for work intervals longer than 30 seconds. Unlock whenever you're ready. For a reminder on your phone when the break ends, see [Break reminders on your phone](#break-reminders-on-your-phone).
 
 **After a scheduled break, unlock once. The work timer stays paused until you resume it** with your pause/resume shortcut or `./toggle_service.sh resume`. This also applies if you unlock early or restart the service during a break.
 
@@ -109,7 +109,7 @@ The countdown works with the flash turned off. To opt in to a single amber pulse
 
 ## Break reminders on your phone
 
-When a short or extended break finishes, the timer sends **“Break finished.”** while the screen can still be locked. To also receive it on your phone, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips both reminders. The timer runs this hook directly, so it works without the optional screen-lock monitor.
+To receive **“Break finished.”** on your phone when a short or extended break finishes, install an executable named `break-finished` in `$XDG_CONFIG_HOME/pomodoro-lock/` (default `~/.config/pomodoro-lock/`). The timer passes the text as its first argument and allows one delivery attempt of up to 15 seconds. An early unlock skips the reminder. The timer runs this hook directly, so it works without the optional screen-lock monitor.
 
 From the project directory, prepare the private settings directory. Choose one delivery method below. Installing a hook replaces the current `break-finished` script, so save a copy first if you customized it.
 
