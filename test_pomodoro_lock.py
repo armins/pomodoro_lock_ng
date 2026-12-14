@@ -38,7 +38,7 @@ class TimerModeTests(unittest.TestCase):
                 self.assertTrue(timer.wait_while_paused())
                 self.assertEqual(prompts, [5, 8])
                 config.write_text("[pomodoro_lock]\n")
-                self.assertFalse(timer.wait_while_paused(after_break=True))
+                self.assertFalse(timer.wait_while_paused(after_prompt=True))
 
     def test_post_break_prompt_waits_for_unlock_and_requires_acceptance(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -225,6 +225,7 @@ class CycleTests(unittest.TestCase):
         break_now_at=(),
         paused=False,
         expected_locks=1,
+        accept_at=None,
     ):
         """Run a full cycle against a timeline of loginctl lock hints."""
         now = 0
@@ -232,6 +233,10 @@ class CycleTests(unittest.TestCase):
         bells = []
         break_reminders = []
         lock_requests = []
+
+        def answer():
+            self.assertTrue(timer.PAUSED_FILE.is_file())
+            return now == accept_at
 
         def lock(command, *, check):
             self.assertEqual(command, ["loginctl", "lock-session"])
@@ -279,7 +284,7 @@ class CycleTests(unittest.TestCase):
             ),
             patch.object(timer, "CONFIG_FILE", Path(directory) / "config.ini"),
             patch.object(timer, "read_settings", return_value=(60, 10, percent, flash)),
-            patch.object(timer, "confirm_next_interval", return_value=False),
+            patch.object(timer, "confirm_next_interval", side_effect=answer),
             patch.object(timer.signal, "signal"),
             patch.object(timer, "play_break_bell", lambda: bells.append(now)),
             patch.object(
@@ -313,6 +318,11 @@ class CycleTests(unittest.TestCase):
             self.assertFalse(timer.BREAK_REQUEST.exists())
             self.assertTrue(timer.PAUSED_FILE.is_file())
             expected = 0 if completed >= 4 else completed + 1
+            if not expected_locks:
+                self.assertEqual(timer.get_counter(), completed)
+                self.assertEqual(lock_requests, [])
+                self.assertEqual(break_reminders, [])
+                return notifications, (None, now)
             self.assertEqual(
                 timer.get_counter(), completed if early_unlock else expected
             )
@@ -370,13 +380,19 @@ class CycleTests(unittest.TestCase):
                 self.assertIn((62, "Pomodoro Break Soon"), notices)
                 self.assertEqual(interval, (92, 102))
 
-    def test_long_lock_restarts_on_unlock_and_rearms_the_warning(self):
-        notices, breaks = self.simulate_cycle([(35, "yes"), (44, "no")])
+    def test_declining_after_a_long_lock_preserves_the_break_cycle(self):
+        notices, interval = self.simulate_cycle(
+            [(5, "yes"), (14, "no")], completed=3, expected_locks=0
+        )
+        self.assertEqual(notices, [])
+        self.assertEqual(interval, (None, 14))
+
+    def test_accepting_after_a_long_lock_starts_fresh_and_rearms_the_warning(self):
+        notices, breaks = self.simulate_cycle([(35, "yes"), (44, "no")], accept_at=44)
         self.assertEqual(
             notices,
             [
                 (30, "Pomodoro Break Soon"),
-                (44, "Pomodoro Restarted"),
                 (74, "Pomodoro Break Soon"),
             ],
         )
@@ -384,10 +400,14 @@ class CycleTests(unittest.TestCase):
 
     def test_threshold_uses_configured_percent_of_the_upcoming_extended_break(self):
         notices, breaks = self.simulate_cycle(
-            [(10, "yes"), (30, "no"), (55, "yes"), (76, "no")], completed=4, percent=50
+            [(10, "yes"), (30, "no"), (55, "yes"), (76, "no")],
+            completed=4,
+            percent=50,
+            accept_at=76,
         )
-        self.assertIn((76, "Pomodoro Restarted"), notices)
-        self.assertNotIn((30, "Pomodoro Restarted"), notices)
+        self.assertEqual(
+            notices, [(50, "Pomodoro Break Soon"), (106, "Pomodoro Break Soon")]
+        )
         self.assertEqual(breaks, (136, 176))
 
     def test_starting_locked_and_losing_the_session_hint_do_not_trigger_restarts(self):
@@ -398,8 +418,10 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(breaks, (180, 190))
 
     def test_time_suspended_during_a_manual_lock_counts_toward_the_threshold(self):
-        notices, breaks = self.simulate_cycle([(10, "yes"), (12, "no")], suspend_at=11)
-        self.assertIn((12, "Pomodoro Restarted"), notices)
+        notices, breaks = self.simulate_cycle(
+            [(10, "yes"), (12, "no")], suspend_at=11, accept_at=12
+        )
+        self.assertEqual(notices, [(42, "Pomodoro Break Soon")])
         self.assertEqual(breaks, (72, 82))
 
     def test_early_unlock_ends_a_short_or_extended_break(self):

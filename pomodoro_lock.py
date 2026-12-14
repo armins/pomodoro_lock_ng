@@ -181,7 +181,8 @@ def work_interval(
     restart_after_seconds: float,
     break_description: str,
     flash_before_lock: bool = False,
-) -> None:
+) -> bool:
+    """Return whether work finished and the scheduled break is due."""
     remaining = work_seconds
     hint = session_lock_hint()
     if hint != "no" and wait_for_unlock(hint) > 0:
@@ -207,16 +208,13 @@ def work_interval(
             remaining = max(0, deadline - time.monotonic())
             locked_for = wait_for_unlock(hint)
             if locked_for > restart_after_seconds:
-                remaining = work_seconds
-                warned = False
-                notify(
-                    "Pomodoro Restarted",
-                    "Welcome back. A fresh work interval starts now.",
-                )
+                PAUSED_FILE.touch()
+                return False
             if locked_for > 0 and remaining < BREAK_WARNING_SECONDS:
                 remaining = BREAK_WARNING_SECONDS
                 warned = False
             deadline = time.monotonic() + remaining
+    return True
 
 
 def take_break(duration_seconds: int) -> bool:
@@ -258,12 +256,13 @@ def run_cycle(
             f"{'Extended break' if extended else 'Break'}: {minutes}:{seconds:02d}."
         )
         log(f"pomodoro timer started ({work_seconds}s work / {break_seconds}s break)")
-        work_interval(
+        if not work_interval(
             work_seconds,
             break_seconds * restart_percent / 100,
             break_description,
             flash_before_lock,
-        )
+        ):
+            return
     log("extended break started" if extended else "break started")
     if not take_break(break_seconds):
         log("break ended early on unlock; completion reminder skipped")
@@ -375,7 +374,7 @@ def confirm_next_interval() -> bool:
         return False
 
 
-def wait_while_paused(*, after_break: bool = False) -> bool:
+def wait_while_paused(*, after_prompt: bool = False) -> bool:
     set_status("⏸ Paused")
     try:
         prompt = read_config().getboolean(
@@ -383,7 +382,7 @@ def wait_while_paused(*, after_break: bool = False) -> bool:
         )
     except ValueError as exc:
         sys.exit(f"Invalid prompt_on_unlock in {CONFIG_FILE}: {exc}")
-    if after_break and not prompt:
+    if after_prompt and not prompt:
         return False
     saw_lock = False
     while True:
@@ -410,7 +409,7 @@ def main() -> None:
                         PAUSED_FILE.unlink(missing_ok=True)
                     run_cycle(*read_settings(), start_with_break=start_with_break)
                     if not confirm_next_interval() and not wait_while_paused(
-                        after_break=True
+                        after_prompt=True
                     ):
                         break
                     PAUSED_FILE.unlink(missing_ok=True)

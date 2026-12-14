@@ -86,7 +86,7 @@ GNOME reports whether the screen is locked. Pomodoro Lock knows when it requeste
 
 | What happened before you unlocked? | What happens next? |
 | --- | --- |
-| You locked the screen during a work interval. | The countdown resumes if the lock lasted at most the manual-lock cutoff. A longer lock starts a fresh interval. Neither asks for confirmation. |
+| You locked the screen during a work interval. | The countdown resumes if the lock lasted at most the manual-lock cutoff. After a longer lock, choose **Start timer** for a fresh interval or **Stay paused** (default), even with `prompt_on_unlock=false`. |
 | You chose **Start Pomodoro Break Now**. | The timer locks for the full short or extended break that's due. Completing it counts toward the break cycle. Unlocking offers **Start timer / Stay paused**. |
 | Pomodoro Lock locked the screen for a scheduled break. | It asks **Start timer / Stay paused** once, even if you unlock early. This also works with `prompt_on_unlock=false`. |
 | The timer was already paused and listening when you locked the screen. | With `prompt_on_unlock=true`, it asks whether to start a timer. Choosing **Stay paused** leaves it listening for the next lock and unlock. |
@@ -97,7 +97,7 @@ To see the same start-timer dialog on every GNOME workspace, set `prompt_on_all_
 
 For this behavior after every login, add the absolute path to `toggle_service.sh` followed by `pause` to Ubuntu's **Startup Applications**. That starts the listener paused and waits for a screen lock and unlock before asking. A stopped service cannot observe unlocks.
 
-A manual lock pauses the work countdown. If a long lock starts a fresh interval, you get a desktop notification. After a confirmed manual unlock, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
+A manual lock pauses the work countdown. When the countdown resumes automatically, you always get at least 30 seconds before the timer can lock the screen, even if the countdown had only one second left.
 
 The cutoff is `manual_lock_restart_percent` (0–100) of the upcoming break. At the default 80%, each preset gives you the following cutoff during a normal cycle.
 
